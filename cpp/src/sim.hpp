@@ -10,8 +10,9 @@
 #include <set>
 
 namespace sim {
-constexpr int T = 32, WW = 100, WH = 40, GY = 18, SPAWN = 50, DOOR = 13, BEDROCK = 4, LAVA = 18, LOCK = 20, GLASS = 14, LAMP = 16, CAVE = 17, SEED = 100, GEAR = 200, MAX = 200, GEM = -1;
-constexpr int PICKAXE = 201, CROWN = 202, WINGS = 203, NEVER = 1<<30;
+constexpr int T = 32, WW = 100, WH = 40, GY = 18, SPAWN = 50, DOOR = 13, BEDROCK = 4, LAVA = 18, LOCK = 20, ATM = 21, GLASS = 14, LAMP = 16, CAVE = 17, SEED = 100, GEAR = 200, MAX = 200, GEM = -1;
+constexpr int PICKAXE = 201, CROWN = 202, WINGS = 203, NEVER = 1<<30, ATM_GEMS = 560;
+constexpr double ATM_CD = 86400000.0;
 
 // hp = punches, grow = seconds, gem = most gems one break can give, c = [main, dark, light]
 struct Item { int id; const char* name; const char* img; int hp, grow, gem; unsigned c[3]; const char* info = ""; bool bg = false, lock = false; const char* wear = nullptr; int rare = 0; };
@@ -23,6 +24,7 @@ inline const Item ITEMS[] = {
   {13,"Kapı","door",NEVER,0,0,{}}, {14,"Cam","glass",2,150,8,{0xa8dcec,0x5c9cb4,0xf0fcff}}, {15,"Mermer","marble",5,180,10,{0xe4e0dc,0xa49c9c,0xffffff}},
   {16,"Fener","lantern",3,300,20,{0xffc040,0x5a3413,0xfff4b0}}, {17,"Mağara Duvarı","cave",3,30,1,{0x4a2a1c,0x2c1810,0x6a4030},"Boşlukların arkasını kaplayan duvar.",true}, {18,"Lav","lava",4,100,5,{0xf06414,0xa01c08,0xffd040}},
   {20,"Dünya Kilidi","lock",6,0,0,{0xf4c020,0xb0740c,0xfff29c},"Bir dünyaya koyunca orası senin olur. Senden başkası blok kıramaz ve koyamaz.",false,true},
+  {21,"ATM","atm",6,0,0,{0x2a66b0,0x163868,0x78c8ff},"24 saatte bir 560 gem verir. Hazır olduğunda vurarak topla."},
   {201,"Altın Kazma",0,0,0,0,{},"Blokları iki kat hızlı kırar ve vurdukça yıldız saçar.",false,false,"hand",80}, {202,"Kral Tacı",0,0,0,0,{},"Başında parlayan altın taç.",false,false,"head",120},
   {203,"Melek Kanadı",0,0,0,0,{},"Havadayken bir kez daha zıplatır.",false,false,"back",200}, {204,"Kırmızı Şapka",0,0,0,0,{},"Siperlikli kırmızı şapka.",false,false,"head",15},
   {205,"Güneş Gözlüğü",0,0,0,0,{},"Kapkara camlı havalı gözlük.",false,false,"face",30}, {206,"Kırmızı Tişört",0,0,0,0,{},"Kısa kollu kırmızı tişört.",false,false,"shirt",12},
@@ -31,11 +33,11 @@ inline const Item ITEMS[] = {
 inline const Item* item(int k) { static const auto tab = [] { std::vector<const Item*> v(GEAR+32); for (auto& i : ITEMS) v[i.id] = &i; return v; }(); return k > 0 && k < int(tab.size()) ? tab[k] : nullptr; }
 inline const int RECIPES[][3] = {{1,2,5},{1,5,7},{1,7,8},{2,7,3},{2,5,6},{5,8,10},{2,10,9},{5,6,11},{9,11,12},{5,9,14},{2,9,15},{11,14,16},{5,18,14}};
 struct Offer { const char *id, *cat; int price, item, count, seeds = 0; };
-inline const Offer SHOP[] = {{"pickaxe","one",5,201,1},{"lock","lock",100,20,1},{"seeds","pack",10,0,0,5},{"cave","pack",8,17,20},{"glass","pack",15,14,20},{"marble","pack",20,15,20},{"lantern","pack",30,16,10},
+inline const Offer SHOP[] = {{"pickaxe","one",5,201,1},{"lock","lock",100,20,1},{"seeds","pack",10,0,0,5},{"atm","pack",1000,21,5},{"cave","pack",8,17,20},{"glass","pack",15,14,20},{"marble","pack",20,15,20},{"lantern","pack",30,16,10},
   {"cap","wear",15,204,1},{"shades","wear",20,205,1},{"red","wear",12,206,1},{"blue","wear",12,207,1},{"jeans","wear",14,208,1},{"boots","wear",10,209,1},{"crown","one",25,202,1},{"wings","one",75,203,1}};
 inline int mix(int a, int b) { for (auto& r : RECIPES) if ((r[0]==a && r[1]==b) || (r[0]==b && r[1]==a)) return r[2]; return 0; }
 inline bool isSeed(int n) { return n > SEED && n < GEAR; }
-inline bool isItem(int n) { const Item* i = item(isSeed(n) ? n-SEED : n); return i && (n > GEAR ? i->wear != nullptr : n > SEED ? i->grow > 0 : i->grow > 0 || i->lock); }
+inline bool isItem(int n) { const Item* i = item(isSeed(n) ? n-SEED : n); return i && (n > GEAR ? i->wear != nullptr : n > SEED ? i->grow > 0 : i->grow > 0 || i->lock || i->id == ATM); }
 inline bool solid(int k) { return k > 0 && k != DOOR; }
 inline int fdiv(double v) { return int(std::floor(v/T)); }
 
@@ -55,7 +57,7 @@ inline J wornJ(const std::map<std::string,int>& m) { J o = J::obj(); for (auto& 
 class World {
  public:
   std::string name; Env& env; Profiles& profiles; Map map, bg; bool dirty = false, touched = false;
-  std::string ownerToken, ownerName; std::map<int, Player> players; std::map<int, Tree> trees; std::map<int, Drop> drops; int nextDrop = 1;
+  std::string ownerToken, ownerName; std::map<int, Player> players; std::map<int, Tree> trees; std::map<int, double> atms; std::map<int, Drop> drops; int nextDrop = 1;
   struct Hurt { int n; double at; }; std::map<int, Hurt> dmg;
 
   World(Env& e, Profiles& p, std::string n, const J& save = J()) : name(std::move(n)), env(e), profiles(p) {
@@ -63,13 +65,16 @@ class World {
     touched = true; if (!unpack(save["bg"], bg)) { bg.assign(WW*WH, 0); std::fill(bg.begin()+GY*WW, bg.end(), CAVE); }
     ownerToken = save["owner"]["token"].s; ownerName = save["owner"]["name"].s;
     for (auto& t : save["trees"].a) if (t.a.size() == 2) { int k = t.a[1]["k"].i(), key = t.a[0].i(-1); if (key >= 0 && key < WW*WH && item(k) && item(k)->grow) trees[key] = {k, t.a[1]["end"].num(), t.a[1]["n"].i(2), t.a[1]["mixed"].yes()}; }
+    for (auto& a : save["atms"].a) if (a.a.size() == 2) { int key = a.a[0].i(-1); if (key >= 0 && key < WW*WH && map[key] == ATM) atms[key] = a.a[1].num(); }
+    for (int key = 0; key < WW*WH; key++) if (map[key] == ATM && !atms.count(key)) atms[key] = env.now()+ATM_CD;
     for (auto& d : save["drops"].a) { int it = d["item"].t == J::Str ? GEM : d["item"].i(); if (it != GEM && !isItem(it)) continue; Drop q{d["id"].i(), it, d["n"].i(1), d["x"].num(), d["y"].num(), d["from"].num(), d["born"].num()}; drops[q.id] = q; nextDrop = std::max(nextDrop, q.id+1); }
   }
   J save() const {
-    J o = J::obj({{"map", pack(map)}, {"bg", pack(bg)}, {"owner", ownerToken.empty() ? J() : J::obj({{"token", ownerToken}, {"name", ownerName}})}}), t = J::arr(), d = J::arr();
+    J o = J::obj({{"map", pack(map)}, {"bg", pack(bg)}, {"owner", ownerToken.empty() ? J() : J::obj({{"token", ownerToken}, {"name", ownerName}})}}), t = J::arr(), a = J::arr(), d = J::arr();
     for (auto& [k, v] : trees) t.push(J::list({k, J::obj({{"k", v.k}, {"end", v.end}, {"n", v.n}, {"mixed", v.mixed}})}));
+    for (auto& [k, v] : atms) a.push(J::list({k, v}));
     for (auto& [k, v] : drops) d.push(dropJ(v));
-    o.set("trees", t); o.set("drops", d); return o;
+    o.set("trees", t); o.set("atms", a); o.set("drops", d); return o;
   }
   void generate() {
     bg.assign(WW*WH, 0); std::fill(bg.begin()+GY*WW, bg.end(), CAVE); map.assign(WW*WH, 0);
@@ -84,10 +89,10 @@ class World {
     auto& prof = profiles[token]; if (!prof) prof = std::make_shared<Profile>(); prof->seen = env.now();
     Player p{id, token, nm, flag == "az" ? "az" : "tr", prof, SPAWN*T+16.0, GY*T*1.0}; p.s = J::list({p.x, p.y, 0, 0, 0, 1, "", 0, 0});
     cast(J::obj({{"t","join"}, {"p", pub(p)}}));
-    J m = J::obj({{"t","welcome"}, {"id",id}, {"token",token}, {"name",nm}, {"world",name}, {"mine", !ownerToken.empty() && ownerToken == token}}), tr = J::arr(), dr = J::arr(), pl = J::arr(), a = J::arr(), b = J::arr();
+    J m = J::obj({{"t","welcome"}, {"id",id}, {"token",token}, {"name",nm}, {"world",name}, {"mine", !ownerToken.empty() && ownerToken == token}}), tr = J::arr(), am = J::arr(), dr = J::arr(), pl = J::arr(), a = J::arr(), b = J::arr();
     if (!ownerToken.empty()) m.set("owner", ownerName);
-    for (int k : map) a.push(k); for (int k : bg) b.push(k); for (auto& t : trees) tr.push(treeMsg(t.first)); for (auto& d : drops) dr.push(dropJ(d.second)); for (auto& q : players) pl.push(pub(q.second));
-    m.set("map", a); m.set("bg", b); m.set("trees", tr); m.set("drops", dr); m.set("players", pl); m.set("inv", bagJ(prof->inv)); m.set("gems", prof->gems); m.set("wear", wornJ(prof->worn));
+    for (int k : map) a.push(k); for (int k : bg) b.push(k); for (auto& t : trees) tr.push(treeMsg(t.first)); for (auto& q : atms) am.push(atmMsg(q.first)); for (auto& d : drops) dr.push(dropJ(d.second)); for (auto& q : players) pl.push(pub(q.second));
+    m.set("map", a); m.set("bg", b); m.set("trees", tr); m.set("atms", am); m.set("drops", dr); m.set("players", pl); m.set("inv", bagJ(prof->inv)); m.set("gems", prof->gems); m.set("wear", wornJ(prof->worn));
     players.emplace(id, std::move(p)); env.send(id, m); dirty = true;
   }
   void leave(int id) { auto it = players.find(id); if (it == players.end()) return; auto& p = it->second; if (!p.prof->gems && p.prof->inv.empty()) profiles.erase(p.token); players.erase(it); cast(J::obj({{"t","leave"}, {"id",id}})); }
@@ -152,6 +157,7 @@ class World {
   void cast(const J& m) { for (auto& p : players) env.send(p.first, m); }
   void say(const Player& p, const std::string& s) { env.send(p.id, J::obj({{"t","msg"}, {"s",s}})); }
   J treeMsg(int key) { auto it = trees.find(key); if (it == trees.end()) return J::obj({{"t","tree"}, {"key",key}, {"k",0}}); auto& t = it->second; return J::obj({{"t","tree"}, {"key",key}, {"k",t.k}, {"n",t.n}, {"mixed",t.mixed}, {"rem",std::max(0., t.end-env.now())}, {"total",item(t.k)->grow*1000}}); }
+  J atmMsg(int key) { auto it = atms.find(key); if (it == atms.end()) return J::obj({{"t","atm"}, {"key",key}, {"rem",-1}}); return J::obj({{"t","atm"}, {"key",key}, {"rem",std::max(0., it->second-env.now())}}); }
   static J pub(const Player& p) { return J::obj({{"id",p.id}, {"name",p.name}, {"flag",p.flag}, {"s",p.s}, {"wear",wornJ(p.prof->worn)}}); }
   void wear(const Player& p) { dirty = true; cast(J::obj({{"t","wear"}, {"id",p.id}, {"wear",wornJ(p.prof->worn)}})); }
   void bag(Player& p) { auto& w = p.prof->worn; bool off = false; for (auto it = w.begin(); it != w.end();) if (!p.prof->inv.count(it->second)) { it = w.erase(it); off = true; } else ++it; if (off) wear(p); dirty = true; env.send(p.id, J::obj({{"t","inv"}, {"inv",bagJ(p.prof->inv)}, {"gems",p.prof->gems}})); }
@@ -164,15 +170,20 @@ class World {
   void gems(int i, int j, int max, double chance) { if (env.rand() < chance) drop(i, j, GEM, 1+pick(max)); }
   void hit(Player& p, int i, int j) {
     const int key = j*WW+i; const double now = env.now(); auto tr = trees.find(key); const bool tree = tr != trees.end(), wall = !tree && !map[key]; const int k = tree ? tr->second.k : map[key] ? map[key] : bg[key]; if (!k) return; const Item& I = *item(k);
-    if (!tree && !I.grow && !I.lock) { if (k == BEDROCK) say(p, "Ana kaya kırılamaz"); return; }
+    if (!tree && !I.grow && !I.lock && k != ATM) { if (k == BEDROCK) say(p, "Ana kaya kırılamaz"); return; }
     if (!tree && !wall && trees.count(key-WW)) return say(p, "Önce üstündeki ağacı kaldır");
     if (tree && tr->second.end <= now) { int n = tr->second.n; trees.erase(tr); cast(J::obj({{"t","tree"}, {"key",key}, {"k",0}, {"by",p.id}, {"harvest",k}})); drop(i, j, k, n); if (env.rand() < .3) drop(i, j, SEED+k, 1); gems(i, j, I.gem+1, .7); dirty = true; return; }
+    if (!tree && !wall && k == ATM) {
+      auto atIt = atms.find(key); if (atIt == atms.end()) atIt = atms.emplace(key, now+ATM_CD).first;
+      if (atIt->second <= now) { atIt->second = now+ATM_CD; dmg.erase(key); dirty = touched = true; cast(atmMsg(key)); drop(i, j, GEM, ATM_GEMS); say(p, "ATM 560 gem verdi!"); return; }
+    }
     auto old = dmg.find(key); auto hand = p.prof->worn.find("hand"); const int n = (old != dmg.end() && now-old->second.at < 4000 ? old->second.n : 0)+(hand != p.prof->worn.end() && hand->second == PICKAXE ? 2 : 1), hp = tree ? 4 : I.hp;
     if (n < hp) { dmg[key] = {n, now}; return cast(J::obj({{"t","dmg"}, {"key",key}, {"n",n}, {"hp",hp}, {"k",k}, {"by",p.id}})); }
     dmg.erase(key); dirty = touched = true;
     if (tree) { trees.erase(tr); cast(J::obj({{"t","tree"}, {"key",key}, {"k",0}, {"harvest",k}})); if (env.rand() < .5) drop(i, j, SEED+k, 1); return; }
     if (wall) { bg[key] = 0; cast(J::obj({{"t","bg"}, {"key",key}, {"k",0}, {"was",k}, {"by",p.id}})); if (env.rand() < .2) drop(i, j, SEED+k, 1); if (env.rand() < .2) drop(i, j, k, 1); return gems(i, j, 1, .3); }
     map[key] = 0; cast(J::obj({{"t","tile"}, {"key",key}, {"k",0}, {"was",k}, {"by",p.id}})); resettle(i);
+    if (k == ATM) { atms.erase(key); cast(atmMsg(key)); return drop(i, j, k, 1); }
     if (I.lock) { ownerToken.clear(); ownerName.clear(); cast(J::obj({{"t","owner"}})); return drop(i, j, k, 1); }
     if (env.rand() < .27) drop(i, j, SEED+k, 1);
     if (env.rand() < .25) drop(i, j, k, 1);
@@ -194,6 +205,7 @@ class World {
     if (I.bg) { bg[key] = it; touched = true; dmg.erase(key); cast(J::obj({{"t","bg"}, {"key",key}, {"k",it}})); return spend(); }
     for (auto& [id, q] : players) if (i*T < q.x+9 && i*T+T > q.x-9 && j*T < q.y-.5 && j*T+T > q.y-29) return;
     map[key] = it; dmg.erase(key); touched = true; cast(J::obj({{"t","tile"}, {"key",key}, {"k",it}})); spend();
+    if (it == ATM) { atms[key] = now+ATM_CD; cast(atmMsg(key)); }
     if (I.lock) { ownerToken = p.token; ownerName = p.name; for (auto& q : players) env.send(q.first, J::obj({{"t","owner"}, {"name",p.name}, {"mine",q.first == p.id}})); }
   }
 };

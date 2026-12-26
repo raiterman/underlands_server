@@ -30,6 +30,15 @@ int main() {
   // locks
   inv[LOCK] = 2; at(1, "use", 53, GY-1, LOCK); CHECK(w.ownerName == "Guest" && inv[LOCK] == 1); auto before = w.map; for (int n = 0; n < 8; n++) at(2, "hit", 51, GY); CHECK(w.map == before && last(2, "msg")["s"].s.find("kilitli") != std::string::npos);
   for (auto& s : sent) if (s.first == 2) CHECK(s.second.str().find(a.token) == std::string::npos);
+  // atm pack: 1000 gems -> 5 ATMs, each gives 560 gems every 24h
+  const int akey = (GY-1)*WW+51;
+  a.prof->gems = 1000; say(1, J::obj({{"t","buy"}, {"id","atm"}})); CHECK(a.prof->gems == 0 && inv[ATM] == 5);
+  at(1, "use", 51, GY-1, ATM); CHECK(w.map[akey] == ATM && inv[ATM] == 4 && w.atms.count(akey));
+  size_t ad0 = w.drops.size(); at(1, "hit", 51, GY-1); CHECK(w.drops.size() == ad0 && w.map[akey] == ATM);
+  now += ATM_CD + 1000; at(1, "hit", 51, GY-1); CHECK(w.drops.size() == ad0+1 && w.drops.rbegin()->second.item == GEM && w.drops.rbegin()->second.n == 560 && w.atms[akey] > now);
+  J svAtm; CHECK(J::parse(h.save().str(), svAtm)); Hub hAtm(env(), svAtm); CHECK(hAtm.worlds["KALE"]->map[akey] == ATM && hAtm.worlds["KALE"]->atms.count(akey));
+  for (int n = 0; n < 6; n++) at(1, "hit", 51, GY-1); CHECK(w.map[akey] == 0 && !w.atms.count(akey));
+  a.prof->gems = 195;
   // save and load
   J sv; CHECK(J::parse(h.save().str(), sv)); Hub h2(env(), sv); CHECK(h2.worlds["KALE"]->map == w.map && h2.worlds["KALE"]->bg == w.bg && h2.worlds["KALE"]->ownerToken == a.token && h2.profiles[a.token]->gems == 195);
   enter(1, "BOS"); say(1, J::obj({{"t","exit"}})); CHECK(!h.worlds.count("BOS")); enter(1, "START"); inv[LOCK] = 1; at(1, "use", 51, GY-1, LOCK); CHECK(h.worlds["START"]->ownerToken.empty());
