@@ -10,8 +10,8 @@
 #include <set>
 
 namespace sim {
-constexpr int T = 32, WW = 100, WH = 40, GY = 18, SPAWN = 50, DOOR = 13, BEDROCK = 4, LAVA = 18, LOCK = 20, ATM = 21, GLASS = 14, LAMP = 16, CAVE = 17, SEED = 100, GEAR = 200, MAX = 200, GEM = -1;
-constexpr int PICKAXE = 201, CROWN = 202, WINGS = 203, NEVER = 1<<30, ATM_GEMS = 560;
+constexpr int T = 32, WW = 100, WH = 40, GY = 18, SPAWN = 50, DOOR = 13, BEDROCK = 4, LAVA = 18, LOCK = 20, ATM = 21, XMAS_BLOCK = 22, GLASS = 14, LAMP = 16, CAVE = 17, SEED = 100, GEAR = 200, MAX = 200, GEM = -1;
+constexpr int PICKAXE = 201, CROWN = 202, WINGS = 203, XMAS_PICKAXE = 210, NEVER = 1<<30, ATM_GEMS = 560;
 constexpr double ATM_CD = 86400000.0;
 
 // hp = punches, grow = seconds, gem = most gems one break can give, c = [main, dark, light]
@@ -25,19 +25,21 @@ inline const Item ITEMS[] = {
   {16,"Fener","lantern",3,300,20,{0xffc040,0x5a3413,0xfff4b0}}, {17,"Mağara Duvarı","cave",3,30,1,{0x4a2a1c,0x2c1810,0x6a4030},"Boşlukların arkasını kaplayan duvar.",true}, {18,"Lav","lava",4,100,5,{0xf06414,0xa01c08,0xffd040}},
   {20,"Dünya Kilidi","lock",6,0,0,{0xf4c020,0xb0740c,0xfff29c},"Bir dünyaya koyunca orası senin olur. Senden başkası blok kıramaz ve koyamaz.",false,true},
   {21,"ATM","atm",6,0,0,{0x2a66b0,0x163868,0x78c8ff},"24 saatte bir 560 gem verir. Hazır olduğunda vurarak topla."},
+  {22,"Yılbaşı Elması","xmas_gem",4,0,0,{0xe02840,0x801020,0xffe880},"Yılbaşı paketinden çıkan parlak yılbaşı bloğu."},
   {201,"Altın Kazma",0,0,0,0,{},"Blokları iki kat hızlı kırar ve vurdukça yıldız saçar.",false,false,"hand",80}, {202,"Kral Tacı",0,0,0,0,{},"Başında parlayan altın taç.",false,false,"head",120},
   {203,"Melek Kanadı",0,0,0,0,{},"Havadayken bir kez daha zıplatır.",false,false,"back",200}, {204,"Kırmızı Şapka",0,0,0,0,{},"Siperlikli kırmızı şapka.",false,false,"head",15},
   {205,"Güneş Gözlüğü",0,0,0,0,{},"Kapkara camlı havalı gözlük.",false,false,"face",30}, {206,"Kırmızı Tişört",0,0,0,0,{},"Kısa kollu kırmızı tişört.",false,false,"shirt",12},
   {207,"Mavi Tişört",0,0,0,0,{},"Kısa kollu mavi tişört.",false,false,"shirt",12}, {208,"Kot Pantolon",0,0,0,0,{},"Sağlam mavi kot.",false,false,"pants",14}, {209,"Deri Bot",0,0,0,0,{},"Koyu kahverengi bot.",false,false,"feet",16},
+  {210,"Yılbaşı Kazması",0,0,0,0,{},"Çok nadir yılbaşı kazması! Blokları 3 kat hızlı kırar ve yıldız saçar.",false,false,"hand",500},
 };
 inline const Item* item(int k) { static const auto tab = [] { std::vector<const Item*> v(GEAR+32); for (auto& i : ITEMS) v[i.id] = &i; return v; }(); return k > 0 && k < int(tab.size()) ? tab[k] : nullptr; }
 inline const int RECIPES[][3] = {{1,2,5},{1,5,7},{1,7,8},{2,7,3},{2,5,6},{5,8,10},{2,10,9},{5,6,11},{9,11,12},{5,9,14},{2,9,15},{11,14,16},{5,18,14}};
-struct Offer { const char *id, *cat; int price, item, count, seeds = 0; };
-inline const Offer SHOP[] = {{"pickaxe","one",5,201,1},{"lock","lock",100,20,1},{"seeds","pack",10,0,0,5},{"atm","pack",1000,21,5},{"cave","pack",8,17,20},{"glass","pack",15,14,20},{"marble","pack",20,15,20},{"lantern","pack",30,16,10},
+struct Offer { const char *id, *cat; int price, item, count, seeds = 0, rareItem = 0; double rareChance = 0; };
+inline const Offer SHOP[] = {{"pickaxe","one",5,201,1},{"lock","lock",100,20,1},{"seeds","pack",10,0,0,5},{"atm","pack",1000,21,5},{"xmas","pack",100,22,50,0,210,0.03},{"cave","pack",8,17,20},{"glass","pack",15,14,20},{"marble","pack",20,15,20},{"lantern","pack",30,16,10},
   {"cap","wear",15,204,1},{"shades","wear",20,205,1},{"red","wear",12,206,1},{"blue","wear",12,207,1},{"jeans","wear",14,208,1},{"boots","wear",10,209,1},{"crown","one",25,202,1},{"wings","one",75,203,1}};
 inline int mix(int a, int b) { for (auto& r : RECIPES) if ((r[0]==a && r[1]==b) || (r[0]==b && r[1]==a)) return r[2]; return 0; }
 inline bool isSeed(int n) { return n > SEED && n < GEAR; }
-inline bool isItem(int n) { const Item* i = item(isSeed(n) ? n-SEED : n); return i && (n > GEAR ? i->wear != nullptr : n > SEED ? i->grow > 0 : i->grow > 0 || i->lock || i->id == ATM); }
+inline bool isItem(int n) { const Item* i = item(isSeed(n) ? n-SEED : n); return i && (n > GEAR ? i->wear != nullptr : n > SEED ? i->grow > 0 : i->grow > 0 || i->lock || i->id == ATM || i->id == XMAS_BLOCK); }
 inline bool solid(int k) { return k > 0 && k != DOOR; }
 inline int fdiv(double v) { return int(std::floor(v/T)); }
 
@@ -117,6 +119,11 @@ class World {
       p.prof->gems -= o->price; std::map<int,int> got; auto give = [&](int k, int n) { inv[k] = std::min(MAX, count(p, k)+n); got[k] += n; };
       if (o->item) give(o->item, o->count); else for (int n = 0; n < o->seeds; n++) { static const int L[] = {1,2,5,7,8}; give(SEED+L[pick(5)], 1); }
       if (gear) { p.prof->worn[gear] = o->item; wear(p); }
+      if (o->rareItem && !inv.count(o->rareItem) && env.rand() < o->rareChance) {
+        give(o->rareItem, 1);
+        if (const char* rw = item(o->rareItem)->wear) { p.prof->worn[rw] = o->rareItem; wear(p); }
+        say(p, std::string("ÇOK NADİR! ")+item(o->rareItem)->name+" kazandın!");
+      }
       bag(p); env.send(id, J::obj({{"t","bought"}, {"got",bagJ(got)}}));
     } else if (t == "wear") {
       int k = m["item"].i(); if (!isItem(k) || !item(k) || !item(k)->wear || !inv.count(k)) return; auto& w = p.prof->worn; const char* slot = item(k)->wear;
@@ -170,20 +177,21 @@ class World {
   void gems(int i, int j, int max, double chance) { if (env.rand() < chance) drop(i, j, GEM, 1+pick(max)); }
   void hit(Player& p, int i, int j) {
     const int key = j*WW+i; const double now = env.now(); auto tr = trees.find(key); const bool tree = tr != trees.end(), wall = !tree && !map[key]; const int k = tree ? tr->second.k : map[key] ? map[key] : bg[key]; if (!k) return; const Item& I = *item(k);
-    if (!tree && !I.grow && !I.lock && k != ATM) { if (k == BEDROCK) say(p, "Ana kaya kırılamaz"); return; }
+    if (!tree && !I.grow && !I.lock && k != ATM && k != XMAS_BLOCK) { if (k == BEDROCK) say(p, "Ana kaya kırılamaz"); return; }
     if (!tree && !wall && trees.count(key-WW)) return say(p, "Önce üstündeki ağacı kaldır");
     if (tree && tr->second.end <= now) { int n = tr->second.n; trees.erase(tr); cast(J::obj({{"t","tree"}, {"key",key}, {"k",0}, {"by",p.id}, {"harvest",k}})); drop(i, j, k, n); if (env.rand() < .3) drop(i, j, SEED+k, 1); gems(i, j, I.gem+1, .7); dirty = true; return; }
     if (!tree && !wall && k == ATM) {
       auto atIt = atms.find(key); if (atIt == atms.end()) atIt = atms.emplace(key, now+ATM_CD).first;
       if (atIt->second <= now) { atIt->second = now+ATM_CD; dmg.erase(key); dirty = touched = true; cast(atmMsg(key)); drop(i, j, GEM, ATM_GEMS); say(p, "ATM 560 gem verdi!"); return; }
     }
-    auto old = dmg.find(key); auto hand = p.prof->worn.find("hand"); const int n = (old != dmg.end() && now-old->second.at < 4000 ? old->second.n : 0)+(hand != p.prof->worn.end() && hand->second == PICKAXE ? 2 : 1), hp = tree ? 4 : I.hp;
+    auto old = dmg.find(key); auto hand = p.prof->worn.find("hand"); const int power = hand == p.prof->worn.end() ? 1 : hand->second == XMAS_PICKAXE ? 3 : hand->second == PICKAXE ? 2 : 1; const int n = (old != dmg.end() && now-old->second.at < 4000 ? old->second.n : 0)+power, hp = tree ? 4 : I.hp;
     if (n < hp) { dmg[key] = {n, now}; return cast(J::obj({{"t","dmg"}, {"key",key}, {"n",n}, {"hp",hp}, {"k",k}, {"by",p.id}})); }
     dmg.erase(key); dirty = touched = true;
     if (tree) { trees.erase(tr); cast(J::obj({{"t","tree"}, {"key",key}, {"k",0}, {"harvest",k}})); if (env.rand() < .5) drop(i, j, SEED+k, 1); return; }
     if (wall) { bg[key] = 0; cast(J::obj({{"t","bg"}, {"key",key}, {"k",0}, {"was",k}, {"by",p.id}})); if (env.rand() < .2) drop(i, j, SEED+k, 1); if (env.rand() < .2) drop(i, j, k, 1); return gems(i, j, 1, .3); }
     map[key] = 0; cast(J::obj({{"t","tile"}, {"key",key}, {"k",0}, {"was",k}, {"by",p.id}})); resettle(i);
     if (k == ATM) { atms.erase(key); cast(atmMsg(key)); return drop(i, j, k, 1); }
+    if (k == XMAS_BLOCK) return drop(i, j, k, 1);
     if (I.lock) { ownerToken.clear(); ownerName.clear(); cast(J::obj({{"t","owner"}})); return drop(i, j, k, 1); }
     if (env.rand() < .27) drop(i, j, SEED+k, 1);
     if (env.rand() < .25) drop(i, j, k, 1);

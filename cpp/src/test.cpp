@@ -38,6 +38,12 @@ int main() {
   now += ATM_CD + 1000; at(1, "hit", 51, GY-1); CHECK(w.drops.size() == ad0+1 && w.drops.rbegin()->second.item == GEM && w.drops.rbegin()->second.n == 560 && w.atms[akey] > now);
   J svAtm; CHECK(J::parse(h.save().str(), svAtm)); Hub hAtm(env(), svAtm); CHECK(hAtm.worlds["KALE"]->map[akey] == ATM && hAtm.worlds["KALE"]->atms.count(akey));
   for (int n = 0; n < 6; n++) at(1, "hit", 51, GY-1); CHECK(w.map[akey] == 0 && !w.atms.count(akey));
+  // xmas pack: 100 gems -> 50 Yılbaşı Elması + rare Yılbaşı Kazması (3% chance, 3x break speed)
+  a.prof->gems = 100; q = 0.01; say(1, J::obj({{"t","buy"}, {"id","xmas"}})); q = 0.99;
+  CHECK(a.prof->gems == 0 && inv[XMAS_BLOCK] == 50 && inv[XMAS_PICKAXE] == 1 && a.prof->worn["hand"] == XMAS_PICKAXE);
+  at(1, "use", 51, GY-1, XMAS_BLOCK); CHECK(w.map[akey] == XMAS_BLOCK && inv[XMAS_BLOCK] == 49);
+  size_t xd0 = w.drops.size(); at(1, "hit", 51, GY-1); at(1, "hit", 51, GY-1); CHECK(w.map[akey] == 0 && w.drops.size() == xd0+1 && w.drops.rbegin()->second.item == XMAS_BLOCK);
+  say(1, J::obj({{"t","wear"}, {"item",XMAS_PICKAXE}})); say(1, J::obj({{"t","trash"}, {"item",XMAS_PICKAXE}, {"n",1}})); inv.erase(XMAS_BLOCK);
   a.prof->gems = 195;
   // save and load
   J sv; CHECK(J::parse(h.save().str(), sv)); Hub h2(env(), sv); CHECK(h2.worlds["KALE"]->map == w.map && h2.worlds["KALE"]->bg == w.bg && h2.worlds["KALE"]->ownerToken == a.token && h2.profiles[a.token]->gems == 195);
