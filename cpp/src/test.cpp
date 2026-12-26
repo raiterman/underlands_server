@@ -45,6 +45,14 @@ int main() {
   at(1, "use", 51, GY-1, XMAS_BLOCK); CHECK(w.map[akey] == XMAS_BLOCK && inv[XMAS_BLOCK] == 49);
   size_t xd0 = w.drops.size(); at(1, "hit", 51, GY-1); at(1, "hit", 51, GY-1); CHECK(w.map[akey] == 0 && w.drops.size() == xd0+1 && w.drops.rbegin()->second.item == XMAS_BLOCK);
   say(1, J::obj({{"t","wear"}, {"item",XMAS_PICKAXE}})); say(1, J::obj({{"t","trash"}, {"item",XMAS_PICKAXE}, {"n",1}})); inv.erase(XMAS_BLOCK);
+  // sugarcane & chandelier farmable packs
+  a.prof->gems = 70; say(1, J::obj({{"t","buy"}, {"id","sugarcane_pack"}})); say(1, J::obj({{"t","buy"}, {"id","chandelier_pack"}}));
+  CHECK(a.prof->gems == 0 && inv[SUGARCANE] == 150 && inv[CHANDELIER] == 100);
+  at(1, "use", 51, GY-1, CHANDELIER); CHECK(w.map[akey] == CHANDELIER && inv[CHANDELIER] == 99);
+  q = 0.5; size_t cd0 = w.drops.size(); for (int n = 0; n < 5; n++) at(1, "hit", 51, GY-1);
+  CHECK(w.map[akey] == 0 && w.drops.size() > cd0);
+  bool bigGem = false; for (auto& [id, d] : w.drops) if (d.item == GEM && d.n >= 110) bigGem = true;
+  CHECK(bigGem); q = 0.99; inv.erase(SUGARCANE); inv.erase(CHANDELIER);
   a.prof->gems = 195;
   // save and load
   J sv; CHECK(J::parse(h.save().str(), sv)); Hub h2(env(), sv); CHECK(h2.worlds["KALE"]->map == w.map && h2.worlds["KALE"]->bg == w.bg && h2.worlds["KALE"]->ownerToken == a.token && h2.profiles[a.token]->gems == 195);

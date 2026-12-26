@@ -10,7 +10,7 @@
 #include <set>
 
 namespace sim {
-constexpr int T = 32, WW = 100, WH = 40, GY = 18, SPAWN = 50, DOOR = 13, BEDROCK = 4, LAVA = 18, LOCK = 20, ATM = 21, XMAS_BLOCK = 22, EMERALD_BLK = 23, SAPPHIRE_BLK = 24, NEON_BLK = 25, ROYAL_BLK = 26, CANDY_BLK = 27, GLASS = 14, LAMP = 16, CAVE = 17, SEED = 100, GEAR = 200, MAX = 200, GEM = -1;
+constexpr int T = 32, WW = 100, WH = 40, GY = 18, SPAWN = 50, DOOR = 13, BEDROCK = 4, LAVA = 18, LOCK = 20, ATM = 21, XMAS_BLOCK = 22, EMERALD_BLK = 23, SAPPHIRE_BLK = 24, NEON_BLK = 25, ROYAL_BLK = 26, CANDY_BLK = 27, SUGARCANE = 28, CHANDELIER = 29, GLASS = 14, LAMP = 16, CAVE = 17, SEED = 100, GEAR = 200, MAX = 200, GEM = -1;
 constexpr int PICKAXE = 201, CROWN = 202, WINGS = 203, XMAS_PICKAXE = 210, GOLD_ARMOR = 215, DIAMOND_SWORD = 218, NEVER = 1<<30, ATM_GEMS = 560;
 constexpr double ATM_CD = 86400000.0;
 
@@ -31,6 +31,8 @@ inline const Item ITEMS[] = {
   {25,"Neon Blok","neon_blk",3,0,0,{0x20f8ff,0x181432,0xff28c8},"Karanlıkta parlayan neon blok."},
   {26,"Altın Çerçeve","royal_blk",4,0,0,{0xffd84a,0x5c1028,0xffe880},"Kraliyet paketinden çıkan altın süslemeli blok."},
   {27,"Şeker Blok","candy_blk",3,0,0,{0xe0283c,0x601018,0xfff8f8},"Tatlı çizgili şeker bloğu."},
+  {28,"Sugarcane","sugarcane",3,25,65,{0x58c838,0x2c781c,0xa8f470},"Hızlı büyür, çok bol gem düşürür!"},
+  {29,"Chandelier","chandelier",5,60,220,{0xffd84a,0x8a580c,0xfff8b0},"Efsane farm bloğu! Çok yüksek gem düşürür ve ışık saçar."},
   {201,"Altın Kazma",0,0,0,0,{},"Blokları iki kat hızlı kırar ve vurdukça yıldız saçar.",false,false,"hand",80}, {202,"Kral Tacı",0,0,0,0,{},"Başında parlayan altın taç.",false,false,"head",120},
   {203,"Melek Kanadı",0,0,0,0,{},"Havadayken bir kez daha zıplatır.",false,false,"back",200}, {204,"Kırmızı Şapka",0,0,0,0,{},"Siperlikli kırmızı şapka.",false,false,"head",15},
   {205,"Güneş Gözlüğü",0,0,0,0,{},"Kapkara camlı havalı gözlük.",false,false,"face",30}, {206,"Kırmızı Tişört",0,0,0,0,{},"Kısa kollu kırmızı tişört.",false,false,"shirt",12},
@@ -51,7 +53,7 @@ struct Offer { const char *id, *cat; int price, item, count, seeds = 0, rareItem
 inline const Offer SHOP[] = {
   {"pickaxe","one",100000,201,1},{"wings","one",50000,203,1},{"crown","one",25,202,1},{"diamond_sword","one",250000,218,1},
   {"lock","lock",100,20,1},
-  {"seeds","pack",10,0,0,5},{"atm","pack",1000,21,5},{"xmas","pack",100,22,50,0,210,0.03},
+  {"seeds","pack",10,0,0,5},{"sugarcane_pack","pack",20,28,150},{"chandelier_pack","pack",50,29,100},{"atm","pack",1000,21,5},{"xmas","pack",100,22,50,0,210,0.03},
   {"emerald_pack","pack",250,23,30},{"sapphire_pack","pack",250,24,30},{"neon_pack","pack",150,25,40},{"royal_pack","pack",400,26,25,0,215,0.05},{"candy_pack","pack",75,27,40},
   {"cave","pack",8,17,20},{"glass","pack",15,14,20},{"marble","pack",20,15,20},{"lantern","pack",30,16,10},
   {"cap","wear",15,204,1},{"shades","wear",20,205,1},{"red","wear",12,206,1},{"blue","wear",12,207,1},{"jeans","wear",14,208,1},{"boots","wear",10,209,1},
@@ -216,7 +218,8 @@ class World {
     if (I.lock) { ownerToken.clear(); ownerName.clear(); cast(J::obj({{"t","owner"}})); return drop(i, j, k, 1); }
     if (env.rand() < .27) drop(i, j, SEED+k, 1);
     if (env.rand() < .25) drop(i, j, k, 1);
-    gems(i, j, I.gem, .85);
+    if (k == SUGARCANE || k == CHANDELIER) { if (env.rand() < .95) drop(i, j, GEM, std::max(1, I.gem/2)+pick(std::max(1, I.gem/2))); }
+    else gems(i, j, I.gem, .85);
   }
   void use(Player& p, int i, int j, int it) {
     if (!isItem(it) || !count(p, it) || it > GEAR) return; const int key = j*WW+i; const double now = env.now(); auto tr = trees.find(key); auto spend = [&] { take(p, it, 1); bag(p); };
