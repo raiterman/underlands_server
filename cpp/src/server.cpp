@@ -14,7 +14,9 @@ static std::string header(const std::string& h, const std::string& k) { size_t p
 struct Peer { int fd; std::string in = "", out = ""; bool ws = false, alive = true, dead = false, bye = false; double budget = 80, last = 0, beat = 0; };
 
 int main() {
-  const std::string port = env("PORT", "8123"), host = env("HOST", "127.0.0.1"), file = env("DATA", "data/world.json"), web = env("WEB", ".");
+  const std::string port = env("PORT", "8123"), host = env("HOST", "127.0.0.1"), file = env("DATA", "data/world.json");
+  const char* webEnv = getenv("WEB");
+  const std::string web = webEnv ? webEnv : "";
   std::signal(SIGINT, [](int) { quit = 1; }); std::signal(SIGTERM, [](int) { quit = 1; }); std::signal(SIGPIPE, SIG_IGN);
   J save; std::string text; if (readFile(file, text) && !J::parse(text, save)) { std::cerr << "Kayıt okunamadı, sunucu başlatılmadı: " << file << "\n"; return 1; }
   int ls = socket(AF_INET, SOCK_STREAM, 0), on = 1; setsockopt(ls, SOL_SOCKET, SO_REUSEADDR, &on, sizeof on); sockaddr_in a{}; a.sin_family = AF_INET; a.sin_port = htons(atoi(port.c_str()));
@@ -34,7 +36,8 @@ int main() {
       if (!p.ws && !p.bye) { size_t e = p.in.find("\r\n\r\n"); if (e == std::string::npos) { if (p.in.size() > 8192) p.dead = true; continue; }
         const std::string h = p.in.substr(0, e+2), path = h.substr(0, 4) == "GET " ? h.substr(4, h.find_first_of(" ?", 4)-4) : ""; p.in.erase(0, e+4); const std::string key = header(h, "sec-websocket-key"), o = header(h, "origin"), hs = header(h, "host"); int live = 0; for (auto& q : peers) live += q.second.ws;
         if (path == "/ws") { if (key.empty() || hs.empty() || (o != "http://"+hs && o != "https://"+hs) || live >= 60) { p.out += "HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n"; p.bye = true; } else { p.out += "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: "+net::acceptKey(key)+"\r\n\r\n"; p.ws = true; } }
-        else { std::string page, body; if (path == "/" || path == "/index.html") page = "index.html"; else if (path == "/rig.html") page = "rig.html"; bool ok = !page.empty() && readFile(web+"/"+page, body); p.out += std::string(ok ? "HTTP/1.1 200 OK" : "HTTP/1.1 404 Not Found")+"\r\nContent-Type: text/html; charset=utf-8\r\nCache-Control: no-cache\r\nConnection: close\r\nContent-Length: "+std::to_string(body.size())+"\r\n\r\n"+body; p.bye = true; } }
+        else if (path == "/health" || (web.empty() && path == "/")) { std::string body = "{\"status\":\"ok\",\"service\":\"underlands-server\"}"; p.out += "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nCache-Control: no-cache\r\nConnection: close\r\nContent-Length: "+std::to_string(body.size())+"\r\n\r\n"+body; p.bye = true; }
+        else { std::string page, body; if (!web.empty()) { if (path == "/" || path == "/index.html") page = "index.html"; else if (path == "/rig.html") page = "rig.html"; } bool ok = !page.empty() && readFile(web+"/"+page, body); p.out += std::string(ok ? "HTTP/1.1 200 OK" : "HTTP/1.1 404 Not Found")+"\r\nContent-Type: text/html; charset=utf-8\r\nCache-Control: no-cache\r\nConnection: close\r\nContent-Length: "+std::to_string(body.size())+"\r\n\r\n"+body; p.bye = true; } }
       int op; std::string body; while (p.ws && !p.dead) { int r = net::unframe(p.in, op, body, 4096, true); if (r < 0) p.dead = true; if (r <= 0) break; p.alive = true;   // clients only ever send short, whole frames
         if (op == 8) { p.dead = true; break; } if (op == 9) { p.out += net::frame(10, body, false); continue; } if (op != 1) continue;
         p.budget = std::min(80., p.budget+(now-p.last)*.06); p.last = now; J m; if (--p.budget < 0 || !J::parse(body, m) || m.t != J::Obj) { p.dead = true; break; } hub.handle(ids[k], m); } }

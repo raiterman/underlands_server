@@ -14,7 +14,7 @@ services:
       HOST: "0.0.0.0"
       PORT: "8123"
       DATA: "/data/world.json"
-      WEB: "/app/web"
+      WEB: ""
     volumes:
       - /datastore/underlands/data:/data
     networks:

@@ -11,6 +11,7 @@ ui
 src
 node_modules
 *.png
+*.html
 *.spine.json
 *.bak
 .DS_Store
