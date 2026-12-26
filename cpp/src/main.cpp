@@ -27,7 +27,44 @@ static enum { FIST, WRENCH, ITEM } tool = FIST; static int held = 0; static J co
 static string toastS, bannerS, namedS; static double toastT = 0, bannerT = 0, namedT = 0;
 
 static int at(int x, int y) { return x<0||x>=WW||y>=WH ? BEDROCK : y<0 ? 0 : tiles[y*WW+x]; }
-static string itemName(int n) { return n == GEM ? "gem" : isSeed(n) ? string(item(n-SEED)->name)+" tohumu" : item(n) ? item(n)->name : "?"; }
+// Dynamic item & shop catalog received from the server (falls back to compiled sim::ITEMS/SHOP offline)
+struct CItem { int id = 0, hp = 0, grow = 0, gem = 0, rare = 0, power = 1; unsigned c[3] = {0,0,0}; string name, img, info, wear; bool bg = false, lock = false, decor = false, glow = false; };
+struct COffer { string id, cat, title, info; int price = 0, item = 0, count = 0, seeds = 0, rareItem = 0; double rareChance = 0; bool gold = false; };
+static std::vector<CItem> catItems; static std::map<int, const CItem*> catMap; static std::vector<COffer> catShop;
+static const CItem* citem(int k) { auto i = catMap.find(k); return i == catMap.end() ? nullptr : i->second; }
+static bool hasItemId(int k) { return citem(k) != nullptr || item(k) != nullptr; }
+static string itemBaseName(int k) { if (auto* c = citem(k)) return c->name; if (auto* i = item(k)) return i->name; return "?"; }
+static string itemImg(int k) { if (auto* c = citem(k)) return c->img; if (auto* i = item(k); i && i->img) return i->img; return ""; }
+static string itemInfo(int k) { if (auto* c = citem(k)) return c->info; if (auto* i = item(k); i && i->info) return i->info; return ""; }
+static string itemWear(int k) { if (auto* c = citem(k)) return c->wear; if (auto* i = item(k); i && i->wear) return i->wear; return ""; }
+static int itemHp(int k) { if (auto* c = citem(k)) return c->hp; if (auto* i = item(k)) return i->hp; return 0; }
+static int itemGrow(int k) { if (auto* c = citem(k)) return c->grow; if (auto* i = item(k)) return i->grow; return 0; }
+static int itemGem(int k) { if (auto* c = citem(k)) return c->gem; if (auto* i = item(k)) return i->gem; return 0; }
+static int itemRare(int k) { if (auto* c = citem(k)) return c->rare; if (auto* i = item(k)) return i->rare; return 0; }
+static bool itemBg(int k) { if (auto* c = citem(k)) return c->bg; if (auto* i = item(k)) return i->bg; return false; }
+static bool itemLock(int k) { if (auto* c = citem(k)) return c->lock; if (auto* i = item(k)) return i->lock; return false; }
+static bool itemDecor(int k) { if (auto* c = citem(k)) return c->decor; return isDecorBlock(k); }
+static bool itemGlow(int k) { if (auto* c = citem(k)) return c->glow; return k == LAMP || k == LAVA || k == XMAS_BLOCK || k == NEON_BLK || k == CHANDELIER; }
+static unsigned itemCol(int k, int i) { if (auto* c = citem(k)) return c->c[i]; if (auto* it = item(k)) return it->c[i]; return 0; }
+static bool clientIsItem(int n) { int b = isSeed(n) ? n-SEED : n; if (!hasItemId(b)) return false; if (n > GEAR) return !itemWear(b).empty(); if (n > SEED) return itemGrow(b) > 0; return itemGrow(b) > 0 || itemLock(b) || b == ATM || itemDecor(b); }
+static void loadCatalog(const J& m) {
+  catItems.clear(); catMap.clear(); catShop.clear();
+  for (auto& q : m["items"].a) {
+    CItem c; c.id = q["id"].i(); c.name = q["name"].s; c.img = q["img"].s; c.hp = q["hp"].i(); c.grow = q["grow"].i(); c.gem = q["gem"].i();
+    c.info = q["info"].s; c.bg = q["bg"].yes(); c.lock = q["lock"].yes(); c.wear = q["wear"].s; c.rare = q["rare"].i();
+    c.decor = q["decor"].yes(); c.glow = q["glow"].yes(); c.power = q["power"].i(1);
+    for (int i = 0; i < 3 && i < int(q["c"].a.size()); i++) c.c[i] = unsigned(q["c"].a[i].num());
+    catItems.push_back(std::move(c));
+  }
+  for (auto& c : catItems) catMap[c.id] = &c;
+  for (auto& q : m["shop"].a) {
+    COffer o; o.id = q["id"].s; o.cat = q["cat"].s; o.price = q["price"].i(); o.item = q["item"].i(); o.count = q["count"].i();
+    o.seeds = q["seeds"].i(); o.rareItem = q["rareItem"].i(); o.rareChance = q["rareChance"].num();
+    o.title = q["title"].s; o.info = q["info"].s; o.gold = q["gold"].yes();
+    catShop.push_back(std::move(o));
+  }
+}
+static string itemName(int n) { return n == GEM ? "gem" : isSeed(n) ? itemBaseName(n-SEED)+" tohumu" : itemBaseName(n); }
 static string clockS(int s) { char b[16]; if (s >= 3600) snprintf(b, 16, "%d:%02d:%02d", s/3600, s/60%60, s%60); else snprintf(b, 16, "%d:%02d", s/60, s%60); return b; }
 static double secs() { return SDL_GetTicks64()/1000.; }
 static void toast(const string& s) { toastS = s; toastT = 2.2; }
@@ -65,14 +102,15 @@ static void setAtm(const J& m) { int key = m["key"].i(-1); if (key < 0 || key >=
 static void setTree(const J& m) { int key = m["key"].i(), k = m["k"].i(); if (k && item(k) && item(k)->grow) trees[key] = {k, std::clamp(m["n"].i(), 2, 5), secs()+m["rem"].num()/1000, std::max(1., m["total"].num()/1000)}; else trees.erase(key); }
 static void setDrop(const J& d, bool settled = false) { int id = d["id"].i(), it = d["item"].t == J::Str ? GEM : d["item"].i(); if (it != GEM && !isItem(it)) return; auto o = drops.find(id); double cy = settled ? d["y"].num() : o != drops.end() ? o->second.cy : d["from"].num(), t = o != drops.end() ? o->second.t : 0; drops[id] = {id, it, d["n"].i(1), d["x"].num(), d["y"].num(), 0, cy, t}; }
 static double camX = 0, camY = 0; static int W = 1, H = 1; static bool centerCam = false; static string sentS; static double sendT = 0;
-static void readInv(const J& m) { inv.clear(); for (auto& [k, v] : m["inv"].o) if (isItem(atoi(k.c_str())) && v.i() > 0) inv[atoi(k.c_str())] = v.i(); gems = m["gems"].i(); for (int& n : order) if (!inv.count(n)) n = 0; for (auto& [k, n] : inv) if (std::find(order.begin(), order.end(), k) == order.end()) { auto z = std::find(order.begin(), order.end(), 0); if (z == order.end()) order.push_back(k); else *z = k; } if (tool == ITEM && !inv.count(held)) tool = FIST; }
+static void readInv(const J& m) { inv.clear(); for (auto& [k, v] : m["inv"].o) if (clientIsItem(atoi(k.c_str())) && v.i() > 0) inv[atoi(k.c_str())] = v.i(); gems = m["gems"].i(); for (int& n : order) if (!inv.count(n)) n = 0; for (auto& [k, n] : inv) if (std::find(order.begin(), order.end(), k) == order.end()) { auto z = std::find(order.begin(), order.end(), 0); if (z == order.end()) order.push_back(k); else *z = k; } if (tool == ITEM && !inv.count(held)) tool = FIST; }
 static bool solidBox(double x, double y); static void openChat(bool v); static void showLobby(); static void bought();
 static void recvMsg(const J& m) {
   const string& t = m["t"].s; int key = m["key"].i(-1); bool k = key >= 0 && key < WW*WH;
   if (t == "hello") { pl.name = m["name"].s; conf.set(local ? "offtoken" : "token", m["token"].s); saveConf(); }
+  else if (t == "catalog") { loadCatalog(m); }
   else if (t == "lobby") { if (!goWorld.empty()) return; ready = false; others.clear(); lobby = m["l"].a; showLobby(); }
   else if (t == "welcome") {
-    auto grab = [](const J& a, Map& o) { for (size_t i = 0; i < o.size() && i < a.a.size(); i++) { int v = a.a[i].i(); o[i] = v > 0 && v < SEED && item(v) ? v : 0; } }; grab(m["map"], tiles); grab(m["bg"], walls);
+    auto grab = [](const J& a, Map& o) { for (size_t i = 0; i < o.size() && i < a.a.size(); i++) { int v = a.a[i].i(); o[i] = v > 0 && v < SEED && hasItemId(v) ? v : 0; } }; grab(m["map"], tiles); grab(m["bg"], walls);
     if (worldName != m["world"].s) greeted = ready = false; worldName = goWorld = m["world"].s; owner = m["owner"].s; mine = m["mine"].yes(); conf.set("lastw", worldName); saveConf();
     trees.clear(); for (auto& q : m["trees"].a) setTree(q); atms.clear(); for (auto& q : m["atms"].a) setAtm(q); drops.clear(); for (auto& d : m["drops"].a) setDrop(d, true); dmg.clear(); others.clear(); for (auto& p : m["players"].a) others[p["id"].i()] = entity(p); pl.name = m["name"].s; pl.id = m["id"].i(); pl.wear = wearOf(m["wear"]); readInv(m);
     if (!ready || solidBox(pl.x, pl.y)) { pl.x = SPAWN*T+16; pl.y = GY*T; pl.vx = pl.vy = 0; centerCam = true; } ready = true; sentS.clear();
@@ -84,7 +122,7 @@ static void recvMsg(const J& m) {
   else if (t == "leave") { auto i = others.find(m["id"].i()); if (i != others.end()) { logLine(i->second.name+" ayrıldı"); others.erase(i); } }
   else if (t == "ps") { for (auto& e : m["l"].a) { if (e.a.size() != 2 || e.a[1].a.size() != 9) continue; auto i = others.find(e.a[0].i()); if (i == others.end()) continue; Entity& o = i->second; auto& s = e.a[1].a; o.tx = s[0].num(); o.ty = s[1].num(); o.vx = s[2].num(); o.vy = s[3].num(); o.face = s[4].yes(); o.ground = s[5].yes(); if (s[8].i() != o.seq) { o.seq = s[8].i(); o.act = s[6].s; o.at = o.act == "punch" ? .2 : 0; o.aim = s[7].num(); } } }
   else if (t == "flag") { auto i = others.find(m["id"].i()); if (i != others.end()) i->second.flag = m["flag"].s; }
-  else if ((t == "tile" || t == "bg") && k) { int v = m["k"].i(), was = m["was"].i(); if (v && !item(v)) return; (t == "tile" ? tiles : walls)[key] = v; if (t == "tile" && v != ATM) atms.erase(key); dmg.erase(key); if (was) { burst(key, was, t == "tile" ? 18 : 14); if (goldHand(m)) stars(key%WW*T+16, key/WW*T+16, 12); } else if (t == "tile") pop[key] = .14; sfx(was ? "break" : "place", key); }
+  else if ((t == "tile" || t == "bg") && k) { int v = m["k"].i(), was = m["was"].i(); if (v && !hasItemId(v)) return; (t == "tile" ? tiles : walls)[key] = v; if (t == "tile" && v != ATM) atms.erase(key); dmg.erase(key); if (was) { burst(key, was, t == "tile" ? 18 : 14); if (goldHand(m)) stars(key%WW*T+16, key/WW*T+16, 12); } else if (t == "tile") pop[key] = .14; sfx(was ? "break" : "place", key); }
   else if (t == "atm" && k) { setAtm(m); }
   else if (t == "xmas" && k) { double wx = key%WW*T+16, wy = key/WW*T+16; if (m["win"].yes()) { stars(wx, wy, 40); burst(key, XMAS_BLOCK, 28); floats.push_back({"YOU WIN! +50.000", wx, wy-16, 2.8}); sfx("buy"); } else { floats.push_back({"No Prize", wx, wy-12, 1.4}); sfx("no"); } }
   else if (t == "dmg" && k) { dmg[key] = {m["n"].i(), std::max(1, m["hp"].i()), 4}; burst(key, m["k"].i(), 5); if (goldHand(m)) stars(key%WW*T+16, key/WW*T+16, 5); sfx("hit", key, m["n"].num()/std::max(1, m["hp"].i())); }
@@ -166,10 +204,10 @@ static void drawTag(const Entity& e, int cx, int cy) { int w = 3; for (char c : 
 static bool isFull(int i, int j) { int k = at(i, j); return solid(k) && k != GLASS && k != LOCK && k != ATM && k != SUGARCANE && k != CHANDELIER; }
 static bool isWall(int i, int j) { return isFull(i, j) || i<0 || i>=WW || j>=WH || (j>=0 && walls[j*WW+i]); }
 template <class F> static int sides(int i, int j, F f) { bool u = !f(i,j-1), r = !f(i+1,j), d = !f(i,j+1), l = !f(i-1,j); return u|r<<1|d<<2|l<<3|(!u&&!l&&!f(i-1,j-1))<<4|(!u&&!r&&!f(i+1,j-1))<<5|(!d&&!r&&!f(i+1,j+1))<<6|(!d&&!l&&!f(i-1,j+1))<<7; }
-static const R& edgeOf(int k, int m, int v) { static std::vector<R> c(SEED*256*3, R{0,0,-1,0}); R& r = c[(k*256+m)*3+v]; if (r.w < 0) r = G.get("e_"+string(item(k)->img)+"_"+std::to_string(m)+"_"+std::to_string(v)); return r; }
+static const R& edgeOf(int k, int m, int v) { static std::vector<R> c(SEED*256*3, R{0,0,-1,0}); R& r = c[(k*256+m)*3+v]; if (r.w < 0) { string img = itemImg(k); r = img.empty() ? R{0,0,0,0} : G.get("e_"+img+"_"+std::to_string(m)+"_"+std::to_string(v)); } return r; }
 static bool joins(int k) { return k && edgeOf(k, 0, 0).w > 0; }
 static R gearFit(const R& s, int box) { double z = std::min(1., double(box)/std::max(s.w, s.h)); return {0, 0, int(std::round(s.w*z)), int(std::round(s.h*z))}; }
-static const R& itemSpr(int n) { return n == GEM ? G.get("gem_5") : G.get(n > GEAR ? "gear_"+std::to_string(n) : n > SEED ? "seed_"+std::to_string(n-SEED) : "t_"+string(item(n)->img)); }
+static const R& itemSpr(int n) { return n == GEM ? G.get("gem_5") : G.get(n > GEAR ? "gear_"+std::to_string(n) : n > SEED ? "seed_"+std::to_string(n-SEED) : "t_"+itemImg(n)); }
 static void drawDrop(const CDrop& d, double x, double y) { const R& s = d.item == GEM ? G.get(d.n >= 25 ? "gem_25" : d.n >= 10 ? "gem_10" : d.n >= 5 ? "gem_5" : "gem_1") : itemSpr(d.item); R f = gearFit(s, 16); G.draw(s, int(std::round(x-f.w/2.)), int(std::round(y-f.h/2.)), f.w, f.h); }
 static void drawWorld() {
   SDL_SetRenderTarget(G.r, low); const int cx = int(std::round(camX)), cy = int(std::round(camY)); const double gy = GY*T-cy, now = secs();
@@ -180,7 +218,7 @@ static void drawWorld() {
   for (int j = std::max(0, fdiv(cy)); j <= std::min(WH-1, fdiv(cy+H)); j++) for (int i = std::max(0, fdiv(cx)); i <= std::min(WW-1, fdiv(cx+W)); i++) {
     const int key = j*WW+i, k = tiles[key], x = i*T-cx, y = j*T-cy, v = (i*7+j*13+(i*j&3))%3, E = joins(k) ? sides(i, j, isFull) : -1; const bool clear = k == GLASS || k == LOCK || k == ATM || k == SUGARCANE || k == CHANDELIER; auto d = dmg.find(key); auto tr = trees.find(key);
     if (walls[key] && (!solid(k) || clear || E != 0)) { G.draw(edgeOf(walls[key], sides(i, j, isWall), v), x, y, T, T); if (!solid(k) || clear) for (int z : {2}) { if (solid(at(i, j-1))) G.fill(x, y, T, z, 0, 30); if (solid(at(i-1, j))) G.fill(x, y, z, T, 0, 30); if (solid(at(i+1, j))) G.fill(x+T-z, y, z, T, 0, 30); } }
-    if (k) { const R& s = E >= 0 ? edgeOf(k, E, v) : itemSpr(k); auto q = pop.find(key); int z = q == pop.end() ? 0 : int(std::round(q->second/.14*5)), sh = d != dmg.end() && d->second.t > 3.94 ? (d->second.n%2 ? 1 : -1) : 0; G.draw(s, x-z+sh, y-z, T+2*z, T+2*z); if (k == LAMP || k == LAVA || k == XMAS_BLOCK || k == NEON_BLK || k == CHANDELIER) lamps.push_back({x+16, y+16}); if (k == ATM) { auto ai = atms.find(key); bool rdy = ai != atms.end() && ai->second <= now; if (rdy) { lamps.push_back({x+16, y+16}); if (int(now*3)%2) G.fill(x+22, y+11, 2, 2, 0xa8ff70); } else G.fill(x+22, y+11, 2, 2, 0xe04040); } }
+    if (k) { const R& s = E >= 0 ? edgeOf(k, E, v) : itemSpr(k); auto q = pop.find(key); int z = q == pop.end() ? 0 : int(std::round(q->second/.14*5)), sh = d != dmg.end() && d->second.t > 3.94 ? (d->second.n%2 ? 1 : -1) : 0; if (s.w) G.draw(s, x-z+sh, y-z, T+2*z, T+2*z); else { G.fill(x-z+sh, y-z, T+2*z, T+2*z, itemCol(k, 1) ? itemCol(k, 1) : 0x203040); G.fill(x-z+sh+2, y-z+2, T+2*z-4, T+2*z-4, itemCol(k, 0) ? itemCol(k, 0) : 0x6090c0); } if (itemGlow(k)) lamps.push_back({x+16, y+16}); if (k == ATM) { auto ai = atms.find(key); bool rdy = ai != atms.end() && ai->second <= now; if (rdy) { lamps.push_back({x+16, y+16}); if (int(now*3)%2) G.fill(x+22, y+11, 2, 2, 0xa8ff70); } else G.fill(x+22, y+11, 2, 2, 0xe04040); } }
     if (tr != trees.end()) { auto& t = tr->second; double q = 1-(t.end-now)/t.total; string a = std::to_string(t.k); G.draw(G.get(q >= 1 ? "ripe_"+a+"_"+std::to_string(t.n) : "tree_"+a+"_"+std::to_string(std::clamp(int(q*4), 0, 3))), x+(d != dmg.end() && d->second.t > 3.85), y, T, T); }
     else if (d != dmg.end()) G.draw(G.get("t_crack"+std::to_string(std::clamp(int(std::ceil(3.*d->second.n/d->second.hp)), 1, 3))), x, y, T, T); }
   for (auto& [x, y] : lamps) { R d{x-64, y-64, 128, 128}; SDL_RenderCopy(G.r, glow, nullptr, &d); }
@@ -218,8 +256,8 @@ static void leaveWorld() { goWorld.clear(); worldName.clear(); ready = false; se
 static void dialog(string title, string text, std::vector<Button> b, int icon = 0) { dlg.open = true; dlg.mixes = dlg.main = false; dlg.y = 0; dlg.title = std::move(title); dlg.text = std::move(text); dlg.b = std::move(b); dlg.icon = icon; }
 static void shut() { dlg.open = false; }
 static void named(const string& s) { namedS = s; namedT = 1.5; }
-static void itemMenu(int n) { const Item& I = *item(isSeed(n) ? n-SEED : n); string s = n > GEAR ? string(I.info)+" Nadirlik: "+std::to_string(I.rare)+"." : isSeed(n) ? "Bir bloğun üstüne ek. "+clockS(I.grow)+" içinde büyür. Büyüyen ağaca başka bir tohum ekerek karıştırabilirsin." : std::to_string(I.hp)+" vuruşta kırılır"+(I.lock || n == ATM || isDecorBlock(n) ? string(". ")+I.info : ", en çok "+std::to_string(I.gem)+" gem çıkarır."+(n == LAVA ? " Dokunanı yakar." : I.bg ? " Arkaya yerleşir." : ""));
-  std::vector<Button> b; auto cmd = [n](const char* t, int c) { send(J::obj({{"t",t}, {"item",n}, {"n",c}})); shut(); }; if (n > GEAR) b.push_back({pl.worn(I.wear) == n ? "Çıkar" : "Giy", [cmd] { cmd("wear", 1); }}); b.push_back({n > GEAR ? "Yere bırak" : "1 tane bırak", [cmd] { cmd("toss", 1); }}); if (n < GEAR) b.push_back({"Hepsini bırak", [cmd, n] { cmd("toss", inv[n]); }});
+static void itemMenu(int n) { int b_id = isSeed(n) ? n-SEED : n; string info = itemInfo(b_id), wear = itemWear(b_id); string s = n > GEAR ? info+" Nadirlik: "+std::to_string(itemRare(b_id))+"." : isSeed(n) ? "Bir bloğun üstüne ek. "+clockS(itemGrow(b_id))+" içinde büyür. Büyüyen ağaca başka bir tohum ekerek karıştırabilirsin." : std::to_string(itemHp(b_id))+" vuruşta kırılır"+(itemLock(b_id) || n == ATM || itemDecor(b_id) ? ". "+info : ", en çok "+std::to_string(itemGem(b_id))+" gem çıkarır."+(n == LAVA ? " Dokunanı yakar." : itemBg(b_id) ? " Arkaya yerleşir." : ""));
+  std::vector<Button> b; auto cmd = [n](const char* t, int c) { send(J::obj({{"t",t}, {"item",n}, {"n",c}})); shut(); }; if (n > GEAR) b.push_back({pl.worn(wear.c_str()) == n ? "Çıkar" : "Giy", [cmd] { cmd("wear", 1); }}); b.push_back({n > GEAR ? "Yere bırak" : "1 tane bırak", [cmd] { cmd("toss", 1); }}); if (n < GEAR) b.push_back({"Hepsini bırak", [cmd, n] { cmd("toss", inv[n]); }});
   b.push_back({"Çöpe at", [cmd, n] { dialog(itemName(n), "Elindeki "+std::to_string(inv[n])+" tane silinsin mi? Geri alınamaz.", {{"Sil", [cmd, n] { cmd("trash", inv[n]); }}, {"Vazgeç", shut}}, n); }}); b.push_back({"Kapat", shut}); dialog(itemName(n), s, b, n); }
 static void peopleMenu() { string s = owner.empty() ? "" : "Sahibi: "+owner+". "; s += "Buradakiler: "+pl.name+" (sen)"; for (auto& o : others) s += ", "+o.second.name; dialog(worldName, s, {{"Kapat", shut}}); }
 static void openStore() { store = true; storeY = 0; shut(); keys.clear(); }
@@ -227,7 +265,7 @@ static void mainMenu() { dialog(worldName, "", {{"Exit World", [] { shut(); leav
 static void mixMenu() { dialog("Karışımlar", "", {{"Kapat", shut}}); dlg.mixes = true; }
 static int slotCount() { return std::max(38, (int(order.size())+2+7)/8*8-2); }
 static void pickSlot(int i) { if (i < 2) tool = i ? WRENCH : FIST; else if (i-2 < int(order.size()) && order[i-2]) { held = order[i-2]; tool = ITEM; } named(tool == ITEM ? itemName(held) : tool == FIST ? "Yumruk" : "İngiliz anahtarı"); }
-static void icon(int n, int x, int y, int box) { const R& s = itemSpr(n); int m = std::max(s.w, s.h); double k = m <= 16 ? box/16. : double(box)/m; int w = int(s.w*k), h = int(s.h*k); G.draw(s, x+(box-w)/2, y+(box-h)/2, w, h); }
+static void icon(int n, int x, int y, int box) { const R& s = itemSpr(n); if (!s.w) { int b = isSeed(n) ? n-SEED : n; G.fill(x+box/8, y+box/8, box*3/4, box*3/4, itemCol(b, 1) ? itemCol(b, 1) : 0x203040); G.fill(x+box/6, y+box/6, box*2/3, box*2/3, itemCol(b, 0) ? itemCol(b, 0) : 0x6090c0); return; } int m = std::max(s.w, s.h); double k = m <= 16 ? box/16. : double(box)/m; int w = int(s.w*k), h = int(s.h*k); G.draw(s, x+(box-w)/2, y+(box-h)/2, w, h); }
 static bool textButton(const R& r, const string& s, const char* skin, int line, int f) { bool c = click(r), p = mouse.down && same(mouse.owner, r) && over(r); G.tint(p ? 210 : 255); G.panel(skin, r); G.tint(255); G.center(s, r.x+r.w/2, r.y+(r.h-7*f)/2+(p ? G.P : 0), f, 0xffffff, line); return c; }
 static bool iconButton(const string& n, int x, int y, int k) { const R& s = G.get(n); R r{x, y, s.w*k, s.h*k}; bool c = click(r); int d = mouse.down && same(mouse.owner, r) ? G.P/2 : 0; G.draw(s, x, y+d, r.w, r.h); return c; }
 static void slotCell(int i, int x, int y, const R* clip) { const int P = G.P; R r{x, y, 22*P, 22*P}; int n = i < int(order.size()) ? order[i] : 0; G.draw(tool == ITEM && n && n == held ? "ui_cellBlank_1" : "ui_cellBlank_0", x, y, P); R h = r; if (clip && !SDL_IntersectRect(&r, clip, &h)) return; bool c = click(h); if (!n) return; icon(n, x+3*P, y+3*P, 16*P); int f = G.small(), cnt = inv[n]; if (cnt > 1 || n < GEAR) { string s = std::to_string(cnt); G.text(s, x+20*P-Gfx::width(s, f), y+19*P-7*f, f); }
@@ -264,13 +302,16 @@ static void drawStore() {
   const int P = G.P, f = G.small(); hot.push_back({0,0,VW,VH}); G.fill(0, 0, VW, VH, 0x122c48, 246); R top{0, 0, VW, 38*P}; G.panel("steel", top); if (textButton({8*P, 9*P, 38*P, 20*P}, "Geri", "blue", 0x0c2444, f)) store = false; int tf = std::max(1, P*3/2); G.text("Mağaza", 54*P, 19*P-7*tf/2, tf);
   { string s = std::to_string(gems); int w = Gfx::width(s, P)+30*P; R r{VW-w-8*P, 9*P, w, 20*P}; G.panel("field", r); const R& g = G.get("gem_5"); G.draw(g, r.x+6*P, r.y+3*P, 14*P, 14*P*8/9); G.text(s, r.x+r.w-6*P-Gfx::width(s, P), r.y+7*P, P); }
   const int ty = 42*P; { int full = 0; for (auto n : TABN) full += Gfx::width(n, f)+30*P; const bool narrow = full > VW-14*P; int x = 7*P; G.fill(0, ty+25*P, VW, 2*P, 0x8cd0ff); for (int i = 0; i < 4; i++) { bool label = !narrow || i == tab; R r{x, ty, (label ? Gfx::width(TABN[i], f)+29*P : 24*P), 26*P}; if (click(r)) { tab = i; storeY = 0; } G.panel(i == tab ? "blue" : "grey", r); icon(TABI[i], x+4*P, ty+5*P, 16*P); if (label) G.text(TABN[i], x+23*P, ty+13*P-7*f/2, f, 0xffffff, i == tab ? 0x0c2444 : 0x14181c); x += r.w+P; } }
-  R area{0, ty+27*P, VW, VH-ty-27*P}; std::vector<const Offer*> L; for (auto& o : SHOP) if (!strcmp(o.cat, TABS[tab])) L.push_back(&o); const int cw = 84*P, ch = 110*P, gap = 6*P, cols = std::max(1, std::min((VW-14*P+gap)/(cw+gap), 6)), total = (int(L.size())+cols-1)/cols*(ch+gap)+14*P, x0 = std::max(7*P, (VW-std::min(cols, std::max(cols, int(L.size())))*(cw+gap)+gap)/2);
+  R area{0, ty+27*P, VW, VH-ty-27*P}; std::vector<COffer> L;
+  if (!catShop.empty()) { for (auto& o : catShop) if (o.cat == TABS[tab]) L.push_back(o); }
+  else { for (auto& o : SHOP) if (!strcmp(o.cat, TABS[tab])) { const Item* I = o.item ? item(o.item) : nullptr; string nm = o.item == ATM ? "ATM Paketi" : o.item == XMAS_BLOCK ? "Yılbaşı Paketi" : o.item == SUGARCANE ? "Sugarcane Paketi" : o.item == CHANDELIER ? "Chandelier Paketi" : o.item == EMERALD_BLK ? "Zümrüt Paketi" : o.item == SAPPHIRE_BLK ? "Safir Paketi" : o.item == NEON_BLK ? "Neon Paketi" : o.item == ROYAL_BLK ? "Kraliyet Paketi" : o.item == CANDY_BLK ? "Şeker Paketi" : I ? I->name : "Tohum Paketi"; string inf = o.seeds ? "İçinden rastgele 5 tohum çıkar." : (I && I->info && *I->info) ? I->info : "Yerleştirmeye hazır blok."; bool gld = o.item == PICKAXE || o.item == XMAS_BLOCK || o.item == DIAMOND_SWORD || o.item == ROYAL_BLK || o.item == CHANDELIER; L.push_back({o.id, o.cat, nm, inf, o.price, o.item, o.count, o.seeds, o.rareItem, o.rareChance, gld}); } }
+  const int cw = 84*P, ch = 110*P, gap = 6*P, cols = std::max(1, std::min((VW-14*P+gap)/(cw+gap), 6)), total = (int(L.size())+cols-1)/cols*(ch+gap)+14*P, x0 = std::max(7*P, (VW-std::min(cols, std::max(cols, int(L.size())))*(cw+gap)+gap)/2);
   if (!dlg.open && mouse.wheel) { storeY -= mouse.wheel*24*P; mouse.wheel = 0; } storeY = std::clamp(storeY, 0, std::max(0, total-area.h)); SDL_RenderSetClipRect(G.r, &area);
-  for (size_t i = 0; i < L.size(); i++) { const Offer& o = *L[i]; R r{x0+int(i)%cols*(cw+gap), area.y+8*P+int(i)/cols*(ch+gap)-storeY, cw, ch}, h; if (!SDL_IntersectRect(&r, &area, &h)) continue; bool c = click(h); const Item* I = o.item ? item(o.item) : nullptr; const bool own = I && I->wear && inv.count(o.item), poor = gems < o.price, gold = o.item == PICKAXE || o.item == XMAS_BLOCK || o.item == DIAMOND_SWORD || o.item == ROYAL_BLK || o.item == CHANDELIER; const int cnt = o.item ? o.count : o.seeds, ic = o.item ? o.item : SEED+8; const string nm = o.item == ATM ? "ATM Paketi" : o.item == XMAS_BLOCK ? "Yılbaşı Paketi" : o.item == SUGARCANE ? "Sugarcane Paketi" : o.item == CHANDELIER ? "Chandelier Paketi" : o.item == EMERALD_BLK ? "Zümrüt Paketi" : o.item == SAPPHIRE_BLK ? "Safir Paketi" : o.item == NEON_BLK ? "Neon Paketi" : o.item == ROYAL_BLK ? "Kraliyet Paketi" : o.item == CANDY_BLK ? "Şeker Paketi" : I ? I->name : "Tohum Paketi";
+  for (size_t i = 0; i < L.size(); i++) { const COffer& o = L[i]; R r{x0+int(i)%cols*(cw+gap), area.y+8*P+int(i)/cols*(ch+gap)-storeY, cw, ch}, h; if (!SDL_IntersectRect(&r, &area, &h)) continue; bool c = click(h); const bool own = o.item && !itemWear(o.item).empty() && inv.count(o.item), poor = gems < o.price, gold = o.gold; const int cnt = o.item ? o.count : o.seeds, ic = o.item ? o.item : SEED+8; const string nm = o.title;
     G.panel(gold ? "gold" : "panel", r); G.draw(G.get(gold ? "raysg" : "rays"), r.x+4*P, r.y+4*P, r.w-8*P, 58*P); icon(ic, r.x+(r.w-48*P)/2, r.y+9*P, 48*P); if (cnt > 1) { string s = "x"+std::to_string(cnt); G.text(s, r.x+r.w-6*P-Gfx::width(s, P), r.y+52*P, P); }
     auto w = Gfx::wrap(nm, r.w-10*P, f); for (size_t k = 0; k < w.size() && k < 2; k++) G.center(w[k], r.x+r.w/2, r.y+(w.size() > 1 ? 66*P : 71*P)+int(k)*11*f, f, 0xffffff, gold ? 0x4a2c08 : 0x10161c);
     R pr{r.x+4*P, r.y+r.h-24*P, r.w-8*P, 20*P}; G.panel(own ? "grey" : poor ? "red" : "green", pr); if (own) G.center("Sende var", pr.x+pr.w/2, pr.y+10*P-7*f/2, f, 0xffffff, 0x14181c); else { string s = std::to_string(o.price); int pw = Gfx::width(s, P)+12*P, px = pr.x+(pr.w-pw)/2; const R& g = G.get("gem_5"); G.draw(g, px, pr.y+6*P, 9*P, 8*P); G.text(s, px+12*P, pr.y+7*P-P/2, P, 0xffffff, poor ? 0x380c0c : 0x0c3408); }
-    if (c) { string info = o.seeds ? "İçinden rastgele 5 tohum çıkar: toprak, taş, kum, kütük veya yaprak." : o.item == XMAS_BLOCK ? "50 Yılbaşı Elması çıkar (%3 Yılbaşı Kazması). Blok kırınca %3 ihtimalle 50.000 gem!" : o.item == ROYAL_BLK ? "25 adet Altın Çerçeve çıkar. %5 ihtimalle Altın Zırh düşer!" : *I->info ? I->info : "Yerleştirmeye hazır blok."; if (own) info += " Bu eşya zaten sende."; else if (poor) info += " Bunun için "+std::to_string(o.price-gems)+" gem daha lazım."; std::vector<Button> b; string id = o.id; if (!own && !poor) b.push_back({std::to_string(o.price)+" gem'e al", [id] { send(J::obj({{"t","buy"}, {"id",id}})); }, true}); b.push_back({"Kapat", shut}); dialog((cnt > 1 && o.item ? std::to_string(cnt)+" " : "")+nm, info, b, ic); } }
+    if (c) { string info = o.info; if (own) info += " Bu eşya zaten sende."; else if (poor) info += " Bunun için "+std::to_string(o.price-gems)+" gem daha lazım."; std::vector<Button> b; string id = o.id; if (!own && !poor) b.push_back({std::to_string(o.price)+" gem'e al", [id] { send(J::obj({{"t","buy"}, {"id",id}})); }, true}); b.push_back({"Kapat", shut}); dialog((cnt > 1 && o.item ? std::to_string(cnt)+" " : "")+nm, info, b, ic); } }
   SDL_RenderSetClipRect(G.r, nullptr);
 }
 static void drawWorlds() {

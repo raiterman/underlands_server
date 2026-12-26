@@ -13,7 +13,7 @@ int main() {
 
   Hub h(env()); auto say = [&](int id, J m) { now += 200; h.handle(id, m); }; auto hi = [&](int id) { say(id, J::obj({{"t","hi"}, {"token",""}})); }; auto enter = [&](int id, const char* w) { say(id, J::obj({{"t","enter"}, {"w",w}})); };
   auto at = [&](int id, const char* t, int i, int jj, int it = 0) { say(id, J::obj({{"t",t}, {"i",i}, {"j",jj}, {"item",it}})); };
-  hi(1); hi(2); enter(1, "kale"); enter(2, "../x"); CHECK(!last(2, "welcome")); enter(2, "KALE"); CHECK(last(2, "welcome")["players"].a.size() == 1); CHECK(last(2, "hello")["name"].s == "Guest2");
+  hi(1); hi(2); CHECK(!last(1, "catalog")["items"].a.empty() && !last(1, "catalog")["shop"].a.empty()); enter(1, "kale"); enter(2, "../x"); CHECK(!last(2, "welcome")); enter(2, "KALE"); CHECK(last(2, "welcome")["players"].a.size() == 1); CHECK(last(2, "hello")["name"].s == "Guest2");
   World& w = *h.worlds["KALE"]; Player& a = w.players.at(1); auto& inv = a.prof->inv; const int key = GY*WW+52;
   // block, then the wall behind it
   w.map[key] = 1; for (int n = 0; n < 2; n++) at(1, "hit", 52, GY); CHECK(w.map[key] == 1 && last(2, "dmg")["n"].i() == 2); at(1, "hit", 52, GY); CHECK(!w.map[key] && w.bg[key] == CAVE); for (int n = 0; n < 3; n++) at(1, "hit", 52, GY); CHECK(!w.bg[key]);

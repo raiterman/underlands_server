@@ -63,6 +63,27 @@ inline int mix(int a, int b) { for (auto& r : RECIPES) if ((r[0]==a && r[1]==b) 
 inline bool isSeed(int n) { return n > SEED && n < GEAR; }
 inline bool isDecorBlock(int k) { return k >= XMAS_BLOCK && k <= CANDY_BLK; }
 inline bool isItem(int n) { const Item* i = item(isSeed(n) ? n-SEED : n); return i && (n > GEAR ? i->wear != nullptr : n > SEED ? i->grow > 0 : i->grow > 0 || i->lock || i->id == ATM || isDecorBlock(i->id)); }
+inline J catalogJ() {
+  J its = J::arr(), sh = J::arr();
+  for (auto& I : ITEMS) {
+    J c = J::list({int(I.c[0]), int(I.c[1]), int(I.c[2])});
+    bool glow = I.id == LAMP || I.id == LAVA || I.id == XMAS_BLOCK || I.id == NEON_BLK || I.id == CHANDELIER;
+    int power = I.id == DIAMOND_SWORD ? 4 : I.id == XMAS_PICKAXE ? 3 : I.id == PICKAXE ? 2 : 1;
+    J o = J::obj({{"id",I.id}, {"name",I.name}, {"img",I.img ? I.img : ""}, {"hp",I.hp}, {"grow",I.grow}, {"gem",I.gem},
+      {"c",c}, {"info",I.info ? I.info : ""}, {"bg",I.bg}, {"lock",I.lock}, {"wear",I.wear ? I.wear : ""},
+      {"rare",I.rare}, {"decor",isDecorBlock(I.id)}, {"glow",glow}, {"power",power}});
+    its.push(o);
+  }
+  for (auto& O : SHOP) {
+    const Item* I = O.item ? item(O.item) : nullptr;
+    const char* title = O.item == ATM ? "ATM Paketi" : O.item == XMAS_BLOCK ? "Yılbaşı Paketi" : O.item == SUGARCANE ? "Sugarcane Paketi" : O.item == CHANDELIER ? "Chandelier Paketi" : O.item == EMERALD_BLK ? "Zümrüt Paketi" : O.item == SAPPHIRE_BLK ? "Safir Paketi" : O.item == NEON_BLK ? "Neon Paketi" : O.item == ROYAL_BLK ? "Kraliyet Paketi" : O.item == CANDY_BLK ? "Şeker Paketi" : I ? I->name : "Tohum Paketi";
+    const char* info = O.seeds ? "İçinden rastgele 5 tohum çıkar: toprak, taş, kum, kütük veya yaprak." : O.item == XMAS_BLOCK ? "50 Yılbaşı Elması çıkar (%3 Yılbaşı Kazması). Blok kırınca %3 ihtimalle 50.000 gem!" : O.item == ROYAL_BLK ? "25 adet Altın Çerçeve çıkar. %5 ihtimalle Altın Zırh düşer!" : (I && I->info && *I->info) ? I->info : "Yerleştirmeye hazır blok.";
+    bool gold = O.item == PICKAXE || O.item == XMAS_BLOCK || O.item == DIAMOND_SWORD || O.item == ROYAL_BLK || O.item == CHANDELIER;
+    sh.push(J::obj({{"id",O.id}, {"cat",O.cat}, {"price",O.price}, {"item",O.item}, {"count",O.count}, {"seeds",O.seeds},
+      {"rareItem",O.rareItem}, {"rareChance",O.rareChance}, {"title",title}, {"info",info}, {"gold",gold}}));
+  }
+  return J::obj({{"t","catalog"}, {"items",its}, {"shop",sh}});
+}
 inline bool solid(int k) { return k > 0 && k != DOOR; }
 inline int fdiv(double v) { return int(std::floor(v/T)); }
 
@@ -272,7 +293,7 @@ class Hub {
     const std::string& t = m["t"].s; auto it = conns.find(id);
     if (t == "hi") { if (it != conns.end()) return; std::string token = m["token"].s; std::set<std::string> names; bool taken = false; for (auto& c : conns) { names.insert(c.second.name); taken |= c.second.token == token; }
       if (taken || !goodToken(token)) token = newToken(); std::string name = "Guest"; for (int n = 2; names.count(name); n++) name = "Guest"+std::to_string(n);
-      conns[id] = {token, name, m["flag"].s}; env.send(id, J::obj({{"t","hello"}, {"token",token}, {"name",name}})); return lobby(id); }
+      conns[id] = {token, name, m["flag"].s}; env.send(id, J::obj({{"t","hello"}, {"token",token}, {"name",name}})); env.send(id, catalogJ()); return lobby(id); }
     if (it == conns.end()) return; Conn& c = it->second;
     if (t == "enter") { std::string n = m["w"].s; bool ok = !n.empty() && n.size() <= 16; for (char& q : n) { if (q >= 'a' && q <= 'z') q -= 32; if (!((q >= 'A' && q <= 'Z') || (q >= '0' && q <= '9'))) ok = false; }
       if (!ok) return env.send(id, J::obj({{"t","msg"}, {"s","Dünya adı harf ve rakamdan oluşmalı"}}));
