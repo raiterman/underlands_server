@@ -10,36 +10,57 @@
 #include <set>
 
 namespace sim {
-constexpr int T = 32, WW = 100, WH = 40, GY = 18, SPAWN = 50, DOOR = 13, BEDROCK = 4, LAVA = 18, LOCK = 20, ATM = 21, XMAS_BLOCK = 22, GLASS = 14, LAMP = 16, CAVE = 17, SEED = 100, GEAR = 200, MAX = 200, GEM = -1;
-constexpr int PICKAXE = 201, CROWN = 202, WINGS = 203, XMAS_PICKAXE = 210, NEVER = 1<<30, ATM_GEMS = 560;
+constexpr int T = 32, WW = 100, WH = 40, GY = 18, SPAWN = 50, DOOR = 13, BEDROCK = 4, LAVA = 18, LOCK = 20, ATM = 21, XMAS_BLOCK = 22, EMERALD_BLK = 23, SAPPHIRE_BLK = 24, NEON_BLK = 25, ROYAL_BLK = 26, CANDY_BLK = 27, GLASS = 14, LAMP = 16, CAVE = 17, SEED = 100, GEAR = 200, MAX = 200, GEM = -1;
+constexpr int PICKAXE = 201, CROWN = 202, WINGS = 203, XMAS_PICKAXE = 210, GOLD_ARMOR = 215, DIAMOND_SWORD = 218, NEVER = 1<<30, ATM_GEMS = 560;
 constexpr double ATM_CD = 86400000.0;
 
 // hp = punches, grow = seconds, gem = most gems one break can give, c = [main, dark, light]
 struct Item { int id; const char* name; const char* img; int hp, grow, gem; unsigned c[3]; const char* info = ""; bool bg = false, lock = false; const char* wear = nullptr; int rare = 0; };
 inline const Item ITEMS[] = {
-  {1,"Toprak","dirt",3,15,1,{0xad6020,0x8c401c,0xc88830}}, {2,"Taş","stone",5,25,2,{0x747c87,0x5c646f,0xa4acb4}}, {3,"Ahşap","wood",4,60,4,{0xbd8240,0x5a3413,0xdba45c}},
-  {4,"Ana kaya","bedrock",NEVER,0,0,{}}, {5,"Kum","sand",2,35,2,{0xe2be6c,0xb08440,0xf6dc94}}, {6,"Tuğla","brick",5,75,5,{0xb8463a,0x8a2c24,0xcdb8a4}},
-  {7,"Kütük","log",4,45,3,{0x6f4524,0x472a14,0x8e5c32}}, {8,"Yaprak","leaves",2,50,3,{0x2c8a1c,0x0c4a12,0x7fdc34}}, {9,"Buz","ice",3,120,7,{0xa0dcf4,0x5aa4cc,0xeafcff}},
-  {10,"Kar","snow",2,90,5,{0xeaf0fa,0xa0b4d0,0xffffff}}, {11,"Altın cevheri","gold",6,240,15,{0xf4c020,0xb0740c,0xfff08c}}, {12,"Yakut cevheri","ruby",7,420,30,{0xe02c4c,0x8c1030,0xff9cac}},
-  {13,"Kapı","door",NEVER,0,0,{}}, {14,"Cam","glass",2,150,8,{0xa8dcec,0x5c9cb4,0xf0fcff}}, {15,"Mermer","marble",5,180,10,{0xe4e0dc,0xa49c9c,0xffffff}},
-  {16,"Fener","lantern",3,300,20,{0xffc040,0x5a3413,0xfff4b0}}, {17,"Mağara Duvarı","cave",3,30,1,{0x4a2a1c,0x2c1810,0x6a4030},"Boşlukların arkasını kaplayan duvar.",true}, {18,"Lav","lava",4,100,5,{0xf06414,0xa01c08,0xffd040}},
+  {1,"Toprak","dirt",3,15,6,{0xad6020,0x8c401c,0xc88830}}, {2,"Taş","stone",5,25,10,{0x747c87,0x5c646f,0xa4acb4}}, {3,"Ahşap","wood",4,60,18,{0xbd8240,0x5a3413,0xdba45c}},
+  {4,"Ana kaya","bedrock",NEVER,0,0,{}}, {5,"Kum","sand",2,35,10,{0xe2be6c,0xb08440,0xf6dc94}}, {6,"Tuğla","brick",5,75,24,{0xb8463a,0x8a2c24,0xcdb8a4}},
+  {7,"Kütük","log",4,45,14,{0x6f4524,0x472a14,0x8e5c32}}, {8,"Yaprak","leaves",2,50,12,{0x2c8a1c,0x0c4a12,0x7fdc34}}, {9,"Buz","ice",3,120,35,{0xa0dcf4,0x5aa4cc,0xeafcff}},
+  {10,"Kar","snow",2,90,25,{0xeaf0fa,0xa0b4d0,0xffffff}}, {11,"Altın cevheri","gold",6,240,80,{0xf4c020,0xb0740c,0xfff08c}}, {12,"Yakut cevheri","ruby",7,420,160,{0xe02c4c,0x8c1030,0xff9cac}},
+  {13,"Kapı","door",NEVER,0,0,{}}, {14,"Cam","glass",2,150,40,{0xa8dcec,0x5c9cb4,0xf0fcff}}, {15,"Mermer","marble",5,180,50,{0xe4e0dc,0xa49c9c,0xffffff}},
+  {16,"Fener","lantern",3,300,110,{0xffc040,0x5a3413,0xfff4b0}}, {17,"Mağara Duvarı","cave",3,30,5,{0x4a2a1c,0x2c1810,0x6a4030},"Boşlukların arkasını kaplayan duvar.",true}, {18,"Lav","lava",4,100,30,{0xf06414,0xa01c08,0xffd040}},
   {20,"Dünya Kilidi","lock",6,0,0,{0xf4c020,0xb0740c,0xfff29c},"Bir dünyaya koyunca orası senin olur. Senden başkası blok kıramaz ve koyamaz.",false,true},
   {21,"ATM","atm",6,0,0,{0x2a66b0,0x163868,0x78c8ff},"24 saatte bir 560 gem verir. Hazır olduğunda vurarak topla."},
   {22,"Yılbaşı Elması","xmas_gem",4,0,0,{0xe02840,0x801020,0xffe880},"Yılbaşı paketinden çıkan parlak yılbaşı bloğu."},
+  {23,"Zümrüt Blok","emerald_blk",5,0,0,{0x1aa858,0x0a3820,0x56f098},"Zümrüt paketinden çıkan değerli dekor bloğu."},
+  {24,"Safir Blok","sapphire_blk",5,0,0,{0x1c58c8,0x0a1c48,0x58a8ff},"Safir paketinden çıkan derin mavi blok."},
+  {25,"Neon Blok","neon_blk",3,0,0,{0x20f8ff,0x181432,0xff28c8},"Karanlıkta parlayan neon blok."},
+  {26,"Altın Çerçeve","royal_blk",4,0,0,{0xffd84a,0x5c1028,0xffe880},"Kraliyet paketinden çıkan altın süslemeli blok."},
+  {27,"Şeker Blok","candy_blk",3,0,0,{0xe0283c,0x601018,0xfff8f8},"Tatlı çizgili şeker bloğu."},
   {201,"Altın Kazma",0,0,0,0,{},"Blokları iki kat hızlı kırar ve vurdukça yıldız saçar.",false,false,"hand",80}, {202,"Kral Tacı",0,0,0,0,{},"Başında parlayan altın taç.",false,false,"head",120},
   {203,"Melek Kanadı",0,0,0,0,{},"Havadayken bir kez daha zıplatır.",false,false,"back",200}, {204,"Kırmızı Şapka",0,0,0,0,{},"Siperlikli kırmızı şapka.",false,false,"head",15},
   {205,"Güneş Gözlüğü",0,0,0,0,{},"Kapkara camlı havalı gözlük.",false,false,"face",30}, {206,"Kırmızı Tişört",0,0,0,0,{},"Kısa kollu kırmızı tişört.",false,false,"shirt",12},
   {207,"Mavi Tişört",0,0,0,0,{},"Kısa kollu mavi tişört.",false,false,"shirt",12}, {208,"Kot Pantolon",0,0,0,0,{},"Sağlam mavi kot.",false,false,"pants",14}, {209,"Deri Bot",0,0,0,0,{},"Koyu kahverengi bot.",false,false,"feet",16},
   {210,"Yılbaşı Kazması",0,0,0,0,{},"Çok nadir yılbaşı kazması! Blokları 3 kat hızlı kırar ve yıldız saçar.",false,false,"hand",500},
+  {211,"Korsan Şapkası",0,0,0,0,{},"Altın işlemeli siyah korsan şapkası.",false,false,"head",90},
+  {212,"Siber Vizör",0,0,0,0,{},"Parlayan neon siber gözlük.",false,false,"face",180},
+  {213,"Zümrüt Pelerin",0,0,0,0,{},"Zümrüt yeşili asil pelerin.",false,false,"back",350},
+  {214,"Mor Kapüşonlu",0,0,0,0,{},"Rahat mor kapüşonlu.",false,false,"shirt",45},
+  {215,"Altın Zırh",0,0,0,0,{},"Parlayan saf altın göğüs zırhı.",false,false,"shirt",260},
+  {216,"Altın Pantolon",0,0,0,0,{},"Altın kaplamalı sağlam pantolon.",false,false,"pants",240},
+  {217,"Alev Botu",0,0,0,0,{},"Ateş gibi parlayan botlar.",false,false,"feet",300},
+  {218,"Elmas Kılıç",0,0,0,0,{},"Efsanevi elmas kılıç! Blokları 4 kat hızlı kırar ve yıldız saçar.",false,false,"hand",600},
 };
 inline const Item* item(int k) { static const auto tab = [] { std::vector<const Item*> v(GEAR+32); for (auto& i : ITEMS) v[i.id] = &i; return v; }(); return k > 0 && k < int(tab.size()) ? tab[k] : nullptr; }
 inline const int RECIPES[][3] = {{1,2,5},{1,5,7},{1,7,8},{2,7,3},{2,5,6},{5,8,10},{2,10,9},{5,6,11},{9,11,12},{5,9,14},{2,9,15},{11,14,16},{5,18,14}};
 struct Offer { const char *id, *cat; int price, item, count, seeds = 0, rareItem = 0; double rareChance = 0; };
-inline const Offer SHOP[] = {{"pickaxe","one",5,201,1},{"lock","lock",100,20,1},{"seeds","pack",10,0,0,5},{"atm","pack",1000,21,5},{"xmas","pack",100,22,50,0,210,0.03},{"cave","pack",8,17,20},{"glass","pack",15,14,20},{"marble","pack",20,15,20},{"lantern","pack",30,16,10},
-  {"cap","wear",15,204,1},{"shades","wear",20,205,1},{"red","wear",12,206,1},{"blue","wear",12,207,1},{"jeans","wear",14,208,1},{"boots","wear",10,209,1},{"crown","one",25,202,1},{"wings","one",75,203,1}};
+inline const Offer SHOP[] = {
+  {"pickaxe","one",100000,201,1},{"wings","one",50000,203,1},{"crown","one",25,202,1},{"diamond_sword","one",250000,218,1},
+  {"lock","lock",100,20,1},
+  {"seeds","pack",10,0,0,5},{"atm","pack",1000,21,5},{"xmas","pack",100,22,50,0,210,0.03},
+  {"emerald_pack","pack",250,23,30},{"sapphire_pack","pack",250,24,30},{"neon_pack","pack",150,25,40},{"royal_pack","pack",400,26,25,0,215,0.05},{"candy_pack","pack",75,27,40},
+  {"cave","pack",8,17,20},{"glass","pack",15,14,20},{"marble","pack",20,15,20},{"lantern","pack",30,16,10},
+  {"cap","wear",15,204,1},{"shades","wear",20,205,1},{"red","wear",12,206,1},{"blue","wear",12,207,1},{"jeans","wear",14,208,1},{"boots","wear",10,209,1},
+  {"hoodie","wear",1200,214,1},{"pirate","wear",2500,211,1},{"visor","wear",6000,212,1},{"cape","wear",12000,213,1},{"gold_armor","wear",15000,215,1},{"gold_pants","wear",12000,216,1},{"flame_boots","wear",18000,217,1},
+};
 inline int mix(int a, int b) { for (auto& r : RECIPES) if ((r[0]==a && r[1]==b) || (r[0]==b && r[1]==a)) return r[2]; return 0; }
 inline bool isSeed(int n) { return n > SEED && n < GEAR; }
-inline bool isItem(int n) { const Item* i = item(isSeed(n) ? n-SEED : n); return i && (n > GEAR ? i->wear != nullptr : n > SEED ? i->grow > 0 : i->grow > 0 || i->lock || i->id == ATM || i->id == XMAS_BLOCK); }
+inline bool isDecorBlock(int k) { return k >= XMAS_BLOCK && k <= CANDY_BLK; }
+inline bool isItem(int n) { const Item* i = item(isSeed(n) ? n-SEED : n); return i && (n > GEAR ? i->wear != nullptr : n > SEED ? i->grow > 0 : i->grow > 0 || i->lock || i->id == ATM || isDecorBlock(i->id)); }
 inline bool solid(int k) { return k > 0 && k != DOOR; }
 inline int fdiv(double v) { return int(std::floor(v/T)); }
 
@@ -177,25 +198,25 @@ class World {
   void gems(int i, int j, int max, double chance) { if (env.rand() < chance) drop(i, j, GEM, 1+pick(max)); }
   void hit(Player& p, int i, int j) {
     const int key = j*WW+i; const double now = env.now(); auto tr = trees.find(key); const bool tree = tr != trees.end(), wall = !tree && !map[key]; const int k = tree ? tr->second.k : map[key] ? map[key] : bg[key]; if (!k) return; const Item& I = *item(k);
-    if (!tree && !I.grow && !I.lock && k != ATM && k != XMAS_BLOCK) { if (k == BEDROCK) say(p, "Ana kaya kırılamaz"); return; }
+    if (!tree && !I.grow && !I.lock && k != ATM && !isDecorBlock(k)) { if (k == BEDROCK) say(p, "Ana kaya kırılamaz"); return; }
     if (!tree && !wall && trees.count(key-WW)) return say(p, "Önce üstündeki ağacı kaldır");
-    if (tree && tr->second.end <= now) { int n = tr->second.n; trees.erase(tr); cast(J::obj({{"t","tree"}, {"key",key}, {"k",0}, {"by",p.id}, {"harvest",k}})); drop(i, j, k, n); if (env.rand() < .3) drop(i, j, SEED+k, 1); gems(i, j, I.gem+1, .7); dirty = true; return; }
+    if (tree && tr->second.end <= now) { int n = tr->second.n; trees.erase(tr); cast(J::obj({{"t","tree"}, {"key",key}, {"k",0}, {"by",p.id}, {"harvest",k}})); drop(i, j, k, n); if (env.rand() < .3) drop(i, j, SEED+k, 1); gems(i, j, I.gem+5, .9); dirty = true; return; }
     if (!tree && !wall && k == ATM) {
       auto atIt = atms.find(key); if (atIt == atms.end()) atIt = atms.emplace(key, now+ATM_CD).first;
       if (atIt->second <= now) { atIt->second = now+ATM_CD; dmg.erase(key); dirty = touched = true; cast(atmMsg(key)); drop(i, j, GEM, ATM_GEMS); say(p, "ATM 560 gem verdi!"); return; }
     }
-    auto old = dmg.find(key); auto hand = p.prof->worn.find("hand"); const int power = hand == p.prof->worn.end() ? 1 : hand->second == XMAS_PICKAXE ? 3 : hand->second == PICKAXE ? 2 : 1; const int n = (old != dmg.end() && now-old->second.at < 4000 ? old->second.n : 0)+power, hp = tree ? 4 : I.hp;
+    auto old = dmg.find(key); auto hand = p.prof->worn.find("hand"); const int power = hand == p.prof->worn.end() ? 1 : hand->second == DIAMOND_SWORD ? 4 : hand->second == XMAS_PICKAXE ? 3 : hand->second == PICKAXE ? 2 : 1; const int n = (old != dmg.end() && now-old->second.at < 4000 ? old->second.n : 0)+power, hp = tree ? 4 : I.hp;
     if (n < hp) { dmg[key] = {n, now}; return cast(J::obj({{"t","dmg"}, {"key",key}, {"n",n}, {"hp",hp}, {"k",k}, {"by",p.id}})); }
     dmg.erase(key); dirty = touched = true;
     if (tree) { trees.erase(tr); cast(J::obj({{"t","tree"}, {"key",key}, {"k",0}, {"harvest",k}})); if (env.rand() < .5) drop(i, j, SEED+k, 1); return; }
-    if (wall) { bg[key] = 0; cast(J::obj({{"t","bg"}, {"key",key}, {"k",0}, {"was",k}, {"by",p.id}})); if (env.rand() < .2) drop(i, j, SEED+k, 1); if (env.rand() < .2) drop(i, j, k, 1); return gems(i, j, 1, .3); }
+    if (wall) { bg[key] = 0; cast(J::obj({{"t","bg"}, {"key",key}, {"k",0}, {"was",k}, {"by",p.id}})); if (env.rand() < .2) drop(i, j, SEED+k, 1); if (env.rand() < .2) drop(i, j, k, 1); return gems(i, j, 3, .6); }
     map[key] = 0; cast(J::obj({{"t","tile"}, {"key",key}, {"k",0}, {"was",k}, {"by",p.id}})); resettle(i);
     if (k == ATM) { atms.erase(key); cast(atmMsg(key)); return drop(i, j, k, 1); }
-    if (k == XMAS_BLOCK) return drop(i, j, k, 1);
+    if (isDecorBlock(k)) return drop(i, j, k, 1);
     if (I.lock) { ownerToken.clear(); ownerName.clear(); cast(J::obj({{"t","owner"}})); return drop(i, j, k, 1); }
     if (env.rand() < .27) drop(i, j, SEED+k, 1);
     if (env.rand() < .25) drop(i, j, k, 1);
-    gems(i, j, I.gem, .5);
+    gems(i, j, I.gem, .85);
   }
   void use(Player& p, int i, int j, int it) {
     if (!isItem(it) || !count(p, it) || it > GEAR) return; const int key = j*WW+i; const double now = env.now(); auto tr = trees.find(key); auto spend = [&] { take(p, it, 1); bag(p); };

@@ -25,7 +25,8 @@ int main() {
   at(1, "hit", 52, GY); CHECK(last(1, "msg")["s"].s.find("ağacı") != std::string::npos); now += 36000; const size_t d0 = w.drops.size(); at(1, "hit", 52, GY-1); CHECK(!w.trees.count(key-WW) && w.drops.size() == d0+1);
   say(1, J::obj({{"t","p"}, {"s",J::list({52*T+16, GY*T, 0, 0, 1, 1, "", 0, 1})}})); now += 400; w.tick(); CHECK(inv[5] == 5); CHECK(last(2, "ps")["l"].a.size() == 1);
   // shop, gear, trash
-  say(1, J::obj({{"t","buy"}, {"id","pickaxe"}})); CHECK(!inv.count(PICKAXE)); a.prof->gems = 200; say(1, J::obj({{"t","buy"}, {"id","pickaxe"}})); say(1, J::obj({{"t","buy"}, {"id","pickaxe"}})); CHECK(a.prof->gems == 195 && a.prof->worn["hand"] == PICKAXE);
+  say(1, J::obj({{"t","buy"}, {"id","pickaxe"}})); CHECK(!inv.count(PICKAXE)); a.prof->gems = 100200; say(1, J::obj({{"t","buy"}, {"id","pickaxe"}})); say(1, J::obj({{"t","buy"}, {"id","pickaxe"}})); CHECK(a.prof->gems == 200 && a.prof->worn["hand"] == PICKAXE);
+  a.prof->gems = 50200; say(1, J::obj({{"t","buy"}, {"id","wings"}})); CHECK(a.prof->gems == 200 && inv[WINGS] == 1); a.prof->gems = 195;
   w.map[key] = 1; at(1, "hit", 52, GY); at(1, "hit", 52, GY); CHECK(!w.map[key]); say(1, J::obj({{"t","wear"}, {"item",PICKAXE}})); CHECK(!a.prof->worn.count("hand")); say(1, J::obj({{"t","trash"}, {"item",PICKAXE}, {"n",1}})); CHECK(!inv.count(PICKAXE)); say(1, J::obj({{"t","toss"}, {"item",5}, {"n",-3}})); CHECK(inv[5] == 5);
   // locks
   inv[LOCK] = 2; at(1, "use", 53, GY-1, LOCK); CHECK(w.ownerName == "Guest" && inv[LOCK] == 1); auto before = w.map; for (int n = 0; n < 8; n++) at(2, "hit", 51, GY); CHECK(w.map == before && last(2, "msg")["s"].s.find("kilitli") != std::string::npos);
