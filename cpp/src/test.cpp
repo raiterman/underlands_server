@@ -43,7 +43,10 @@ int main() {
   a.prof->gems = 100; q = 0.01; say(1, J::obj({{"t","buy"}, {"id","xmas"}})); q = 0.99;
   CHECK(a.prof->gems == 0 && inv[XMAS_BLOCK] == 50 && inv[XMAS_PICKAXE] == 1 && a.prof->worn["hand"] == XMAS_PICKAXE);
   at(1, "use", 51, GY-1, XMAS_BLOCK); CHECK(w.map[akey] == XMAS_BLOCK && inv[XMAS_BLOCK] == 49);
-  size_t xd0 = w.drops.size(); at(1, "hit", 51, GY-1); at(1, "hit", 51, GY-1); CHECK(w.map[akey] == 0 && w.drops.size() == xd0+1 && w.drops.rbegin()->second.item == XMAS_BLOCK);
+  size_t xd0 = w.drops.size(); q = 0.99; at(1, "hit", 51, GY-1); at(1, "hit", 51, GY-1); CHECK(w.map[akey] == 0 && w.drops.size() == xd0 && !last(1, "xmas")["win"].yes());
+  at(1, "use", 51, GY-1, XMAS_BLOCK); CHECK(w.map[akey] == XMAS_BLOCK && inv[XMAS_BLOCK] == 48);
+  q = 0.01; at(1, "hit", 51, GY-1); at(1, "hit", 51, GY-1); q = 0.99;
+  CHECK(w.map[akey] == 0 && w.drops.size() == xd0+1 && w.drops.rbegin()->second.item == GEM && w.drops.rbegin()->second.n == 50000 && last(1, "xmas")["win"].yes());
   say(1, J::obj({{"t","wear"}, {"item",XMAS_PICKAXE}})); say(1, J::obj({{"t","trash"}, {"item",XMAS_PICKAXE}, {"n",1}})); inv.erase(XMAS_BLOCK);
   // sugarcane & chandelier farmable packs
   a.prof->gems = 70; say(1, J::obj({{"t","buy"}, {"id","sugarcane_pack"}})); say(1, J::obj({{"t","buy"}, {"id","chandelier_pack"}}));

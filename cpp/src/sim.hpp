@@ -25,7 +25,7 @@ inline const Item ITEMS[] = {
   {16,"Fener","lantern",3,300,110,{0xffc040,0x5a3413,0xfff4b0}}, {17,"Mağara Duvarı","cave",3,30,5,{0x4a2a1c,0x2c1810,0x6a4030},"Boşlukların arkasını kaplayan duvar.",true}, {18,"Lav","lava",4,100,30,{0xf06414,0xa01c08,0xffd040}},
   {20,"Dünya Kilidi","lock",6,0,0,{0xf4c020,0xb0740c,0xfff29c},"Bir dünyaya koyunca orası senin olur. Senden başkası blok kıramaz ve koyamaz.",false,true},
   {21,"ATM","atm",6,0,0,{0x2a66b0,0x163868,0x78c8ff},"24 saatte bir 560 gem verir. Hazır olduğunda vurarak topla."},
-  {22,"Yılbaşı Elması","xmas_gem",4,0,0,{0xe02840,0x801020,0xffe880},"Yılbaşı paketinden çıkan parlak yılbaşı bloğu."},
+  {22,"Yılbaşı Elması","xmas_gem",4,0,0,{0xe02840,0x801020,0xffe880},"Kırınca %3 ihtimalle 50.000 gem verir! Blok geri düşmez."},
   {23,"Zümrüt Blok","emerald_blk",5,0,0,{0x1aa858,0x0a3820,0x56f098},"Zümrüt paketinden çıkan değerli dekor bloğu."},
   {24,"Safir Blok","sapphire_blk",5,0,0,{0x1c58c8,0x0a1c48,0x58a8ff},"Safir paketinden çıkan derin mavi blok."},
   {25,"Neon Blok","neon_blk",3,0,0,{0x20f8ff,0x181432,0xff28c8},"Karanlıkta parlayan neon blok."},
@@ -214,6 +214,17 @@ class World {
     if (wall) { bg[key] = 0; cast(J::obj({{"t","bg"}, {"key",key}, {"k",0}, {"was",k}, {"by",p.id}})); if (env.rand() < .2) drop(i, j, SEED+k, 1); if (env.rand() < .2) drop(i, j, k, 1); return gems(i, j, 3, .6); }
     map[key] = 0; cast(J::obj({{"t","tile"}, {"key",key}, {"k",0}, {"was",k}, {"by",p.id}})); resettle(i);
     if (k == ATM) { atms.erase(key); cast(atmMsg(key)); return drop(i, j, k, 1); }
+    if (k == XMAS_BLOCK) {
+      if (env.rand() < .03) {
+        drop(i, j, GEM, 50000);
+        cast(J::obj({{"t","xmas"}, {"key",key}, {"win",true}, {"by",p.id}}));
+        say(p, "YOU WIN! +50.000 gem!");
+      } else {
+        cast(J::obj({{"t","xmas"}, {"key",key}, {"win",false}, {"by",p.id}}));
+        say(p, "No Prize");
+      }
+      return;
+    }
     if (isDecorBlock(k)) return drop(i, j, k, 1);
     if (I.lock) { ownerToken.clear(); ownerName.clear(); cast(J::obj({{"t","owner"}})); return drop(i, j, k, 1); }
     if (env.rand() < .27) drop(i, j, SEED+k, 1);
