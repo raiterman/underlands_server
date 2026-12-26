@@ -1,0 +1,16 @@
+.git
+.claude
+cpp/build
+data
+gif
+animations
+items
+parts
+tiles
+ui
+src
+node_modules
+*.png
+*.spine.json
+*.bak
+.DS_Store

@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Underlands rig</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;background:#0f2417;color:#e9f2e6;font:15px/1.45 system-ui,sans-serif;display:flex;flex-wrap:wrap}
+#stage{flex:1 1 460px;min-width:0;height:100vh;min-height:360px;position:relative}
+canvas{position:absolute;inset:0;width:100%;height:100%;image-rendering:pixelated;touch-action:none}
+aside{flex:0 0 280px;padding:20px;background:#0a1a10;display:flex;flex-direction:column;gap:20px}
+@media(max-width:760px){aside{flex:1 1 100%}#stage{height:60vh}}
+h1{font-size:18px;margin:0}h2{font-size:13px;margin:0 0 8px;color:#a5bda3;font-weight:600}
+.g{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+button{font:inherit;color:inherit;background:#1b3823;border:1px solid #2f5639;border-radius:4px;padding:7px 10px;cursor:pointer;text-align:left}
+button:hover{background:#25492f}button[aria-pressed=true]{background:#fca84c;border-color:#fca84c;color:#241503}
+button:focus-visible,input:focus-visible{outline:2px solid #fff;outline-offset:2px}
+label{display:flex;align-items:center;gap:8px;margin-bottom:6px}input[type=range]{flex:1;min-width:0;accent-color:#fca84c}input[type=checkbox]{accent-color:#fca84c}
+p{margin:0;color:#a5bda3}
+</style></head><body>
+<div id="stage"><canvas id="c"></canvas></div>
+<aside>
+<h1>Underlands rig</h1>
+<div><h2>Mod</h2><div class="g" id="modes"></div></div>
+<div id="anims-box"><h2>Animasyon</h2><div class="g" id="anims"></div></div>
+<p id="help"></p>
+<div><h2>Görünüm</h2>
+<label><input type="checkbox" id="bones"> Kemikleri göster</label>
+<label><input type="checkbox" id="flip"> Sağa döndür</label>
+<label>Hız <input type="range" id="speed" min="0.1" max="2" step="0.1" value="1"><span id="sv">1x</span></label></div>
+<button id="reset" hidden>Pozu sıfırla</button>
+</aside>
+<script>/*RIG*/</script>
+<script>
+const $=id=>document.getElementById(id),cv=$('c'),ctx=cv.getContext('2d');
+const TR={idle:'Bekleme',walk:'Yürüme',run:'Koşma',jump:'Zıplama',punch:'Yumruk',wave:'El sallama',hurt:'Hasar alma',death:'Ölüm'};
+const MODES={anim:['Animasyon','Bir animasyon seç.'],play:['Oyna','← → yürü, Shift ile koş, Boşluk zıpla, X yumruk, C el salla.'],pose:['Poz ver','Bir uzvu sürükleyerek döndür. Kalçadan tutarsan gövde taşınır, ayaklar yerde kalır.']};
+let mode='anim',anim='idle',time=0,last=0,px=0,face=false,once=null,pose={},sel=null,scale=8,view={},hit,W=0,H=0;
+const keys=new Set();
+const low=document.createElement('canvas'),lx=low.getContext('2d');
+function buttons(box,items,get,set){for(const [k,t] of items){const b=document.createElement('button');b.textContent=t;b.dataset.k=k;b.onclick=()=>{set(k);sync()};$(box).append(b)}}
+buttons('modes',Object.entries(MODES).map(([k,v])=>[k,v[0]]),0,k=>{mode=k;time=0;once=null;px=0;pose={};if(k==='pose')$('bones').checked=true;document.activeElement.blur()});
+buttons('anims',Object.entries(TR),0,k=>{anim=k;time=0});
+function sync(){for(const b of $('modes').children)b.setAttribute('aria-pressed',b.dataset.k===mode);for(const b of $('anims').children)b.setAttribute('aria-pressed',b.dataset.k===anim);
+$('anims-box').hidden=mode!=='anim';$('help').textContent=MODES[mode][1];$('reset').hidden=mode!=='pose'}
+$('speed').oninput=e=>$('sv').textContent=(+e.target.value).toFixed(1).replace('.0','')+'x';
+$('reset').onclick=()=>{pose={}};
+function resize(){const r=$('stage').getBoundingClientRect(),d=devicePixelRatio||1;cv.width=r.width*d;cv.height=r.height*d;scale=Math.max(2,Math.floor(Math.min(cv.width/72,cv.height/64)));W=low.width=Math.ceil(cv.width/scale);H=low.height=Math.ceil(cv.height/scale)}
+addEventListener('resize',resize);resize();
+addEventListener('keydown',e=>{if(mode!=='play')return;if(['ArrowLeft','ArrowRight','Space'].includes(e.code))e.preventDefault();keys.add(e.code);
+if(!once){const o={Space:'jump',KeyX:'punch',KeyC:'wave'}[e.code];if(o){once=o;time=0}}});
+addEventListener('keyup',e=>keys.delete(e.code));addEventListener('blur',()=>keys.clear());
+function frameOf(name,hold){const a=RIG.ANIMS[name],n=a.frames.length;let i=Math.floor(time*a.fps);if(a.loop)i%=n;else if(hold)i%=n+Math.round(a.fps*.8);return a.frames[Math.min(i,n-1)]}
+function tick(now){const dt=Math.min(.05,(now-last)/1000)*$('speed').value;last=now;time+=dt;let p,flip=$('flip').checked;
+if(mode==='anim')p=frameOf(anim,true);
+else if(mode==='pose')p=pose;
+else{const dir=(keys.has('ArrowRight')?1:0)-(keys.has('ArrowLeft')?1:0),run=keys.has('ShiftLeft')||keys.has('ShiftRight');
+if(once){const a=RIG.ANIMS[once];if(time>=a.frames.length/a.fps){once=null;time=0}}
+const ground=once==='punch'||once==='wave';if(dir&&!ground){face=dir>0;px+=dir*(run?42:18)*dt;const m=W/2-10;px=Math.max(-m,Math.min(m,px))}
+p=frameOf(once||(dir?(run?'run':'walk'):'idle'));flip=face}
+draw(p,flip);requestAnimationFrame(tick)}
+function draw(p,flip){const gy=Math.round(H*.8),ox=Math.floor(W/2)+Math.round(px)+.5;
+lx.fillStyle='#143420';lx.fillRect(0,0,W,H);
+lx.fillStyle='#4c7c18';lx.fillRect(0,gy,W,3);lx.fillStyle='#74b428';for(let x=0;x<W;x++)if((x*7+(x>>2)*5)%4<2)lx.fillRect(x,gy,1,1+(x*3)%2);lx.fillStyle='#5a3a1c';lx.fillRect(0,gy+3,W,H);
+const buf=new Uint8ClampedArray(W*H*4);hit=new Array(W*H);
+const rox=flip?W-ox:ox,M=RIG.render(p,buf,W,H,rox,gy,flip,hit);
+const t=new OffscreenCanvas(W,H);t.getContext('2d').putImageData(new ImageData(buf,W,H),0,0);lx.drawImage(t,0,0);
+ctx.imageSmoothingEnabled=false;ctx.drawImage(low,0,0,W*scale,H*scale);
+view={M,flip,rox,gy};
+if($('bones').checked){const at=n=>toScreen(M[n][4],M[n][5]);ctx.lineWidth=Math.max(2,scale/4);
+for(const b of RIG.BONES){const[x,y]=at(b.name);if(b.parent){const[a,c]=at(b.parent);ctx.strokeStyle='#5fe0ff';ctx.beginPath();ctx.moveTo(a,c);ctx.lineTo(x,y);ctx.stroke()}}
+for(const b of RIG.BONES){const[x,y]=at(b.name);ctx.fillStyle=b.name===sel?'#fff':'#08708c';ctx.strokeStyle='#5fe0ff';ctx.beginPath();ctx.arc(x,y,Math.max(4,scale*.45),0,7);ctx.fill();ctx.stroke()}}}
+function toScreen(x,y){let u=x-RIG.B.root.x+view.rox;if(view.flip)u=W-u;return[u*scale,(y-RIG.B.root.y+view.gy)*scale]}
+function toRig(e){const r=cv.getBoundingClientRect();let u=(e.clientX-r.left)/r.width*cv.width/scale;const v=(e.clientY-r.top)/r.height*cv.height/scale;return{i:Math.floor(v)*W+Math.floor(u),x:(view.flip?W-u:u)-view.rox+RIG.B.root.x,y:v-view.gy+RIG.B.root.y}}
+let drag=null;
+cv.onpointerdown=e=>{if(mode!=='pose')return;const q=toRig(e);sel=hit[q.i]||null;if(!sel)return;cv.setPointerCapture(e.pointerId);
+const o=pose[sel]||{};drag={x:q.x,y:q.y,r:o.r||0,ox:o.x||0,oy:o.y||0,m:view.M[sel]}};
+cv.onpointermove=e=>{if(mode!=='pose')return;const q=toRig(e);if(!drag){cv.style.cursor=hit[q.i]?'grab':'';return}
+if(sel==='pelvis'){pose.pelvis={r:drag.r,x:Math.max(-4,Math.min(4,drag.ox+q.x-drag.x)),y:Math.max(-1,Math.min(3,drag.oy+q.y-drag.y))};RIG.feet(pose);return}
+const a=(x,y)=>Math.atan2(y-drag.m[5],x-drag.m[4])*180/Math.PI;pose[sel]={...pose[sel],r:drag.r+a(q.x,q.y)-a(drag.x,drag.y)}};
+cv.onpointerup=cv.onpointercancel=()=>{drag=null;sel=null};
+sync();requestAnimationFrame(tick);
+</script></body></html>

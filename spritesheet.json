@@ -1,0 +1,60 @@
+{
+  "image": "spritesheet.png",
+  "frameWidth": 64,
+  "frameHeight": 64,
+  "pivot": {
+    "x": 32,
+    "y": 56
+  },
+  "facing": "left",
+  "animations": {
+    "idle": {
+      "row": 0,
+      "frames": 16,
+      "fps": 8,
+      "loop": true
+    },
+    "walk": {
+      "row": 1,
+      "frames": 8,
+      "fps": 12,
+      "loop": true
+    },
+    "run": {
+      "row": 2,
+      "frames": 8,
+      "fps": 14,
+      "loop": true
+    },
+    "jump": {
+      "row": 3,
+      "frames": 14,
+      "fps": 12,
+      "loop": false
+    },
+    "punch": {
+      "row": 4,
+      "frames": 10,
+      "fps": 14,
+      "loop": false
+    },
+    "wave": {
+      "row": 5,
+      "frames": 16,
+      "fps": 10,
+      "loop": true
+    },
+    "hurt": {
+      "row": 6,
+      "frames": 7,
+      "fps": 12,
+      "loop": false
+    },
+    "death": {
+      "row": 7,
+      "frames": 16,
+      "fps": 12,
+      "loop": false
+    }
+  }
+}

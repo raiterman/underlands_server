@@ -1,0 +1,5 @@
+cpp/build/
+.claude/
+data/
+.DS_Store
+*.bak

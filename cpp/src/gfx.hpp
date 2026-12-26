@@ -1,0 +1,74 @@
+// SDL helpers: sprite atlas, pixel text, nine-slice panels, synthesised sound.
+#pragma once
+#include "font_data.hpp"
+#include "json.hpp"
+#include <SDL.h>
+#include <algorithm>
+#include <map>
+#include <string>
+#include <unordered_map>
+#include <vector>
+
+using R = SDL_Rect;
+inline bool in(const R& r, int x, int y) { return x >= r.x && y >= r.y && x < r.x+r.w && y < r.y+r.h; }
+
+struct Gfx {
+  SDL_Renderer* r = nullptr; SDL_Texture* atlas = nullptr; std::unordered_map<std::string, R> spr; int P = 2;       // P = screen pixels per HUD pixel
+  bool load(const std::string& dir) {
+    SDL_Surface* s = SDL_LoadBMP((dir+"atlas.bmp").c_str()); if (!s) return false; atlas = SDL_CreateTextureFromSurface(r, s); SDL_FreeSurface(s); if (!atlas) return false; SDL_SetTextureBlendMode(atlas, SDL_BLENDMODE_BLEND);
+    SDL_RWops* f = SDL_RWFromFile((dir+"atlas.txt").c_str(), "rb"); if (!f) return false; std::string t(size_t(SDL_RWsize(f)), 0); SDL_RWread(f, t.data(), 1, t.size()); SDL_RWclose(f);
+    for (size_t i = 0; i < t.size();) { size_t e = t.find('\n', i); if (e == std::string::npos) break; char n[64]; R q; if (sscanf(t.substr(i, e-i).c_str(), "%63s %d %d %d %d", n, &q.x, &q.y, &q.w, &q.h) == 5) spr[n] = q; i = e+1; } return !spr.empty(); }
+  const R& get(const std::string& n) const { static const R none{0,0,0,0}; auto i = spr.find(n); return i == spr.end() ? none : i->second; }
+  void col(unsigned c, int a = 255) { SDL_SetRenderDrawColor(r, c>>16&255, c>>8&255, c&255, a); }
+  void fill(int x, int y, int w, int h, unsigned c, int a = 255) { col(c, a); R q{x,y,w,h}; SDL_RenderFillRect(r, &q); }
+  void draw(const R& s, int x, int y, int w, int h) { if (!s.w) return; R d{x,y,w,h}; SDL_RenderCopy(r, atlas, &s, &d); }
+  void draw(const std::string& n, int x, int y, int k) { const R& s = get(n); draw(s, x, y, s.w*k, s.h*k); }
+  void alpha(int a) { SDL_SetTextureAlphaMod(atlas, a); } void tint(int v) { SDL_SetTextureColorMod(atlas, v, v, v); }
+  // 12x12 skins with 4 px borders
+  void panel(const char* skin, const R& d) { const R s = get(std::string("skin_")+skin); int b = 4*P, X[] = {d.x, d.x+b, d.x+d.w-b, d.x+d.w}, Y[] = {d.y, d.y+b, d.y+d.h-b, d.y+d.h}; for (int j = 0; j < 3; j++) for (int i = 0; i < 3; i++) draw(R{s.x+i*4, s.y+j*4, 4, 4}, X[i], Y[j], X[i+1]-X[i], Y[j+1]-Y[j]); }
+
+  // ---- text: f = screen pixels per font pixel ----
+  int small() const { return std::max(1, int(P*.75+.5)); }
+  static const Glyph* glyph(unsigned c) { static const auto m = [] { std::unordered_map<unsigned, const Glyph*> q; for (auto& g : GLYPHS) q[g.cp] = &g; return q; }(); auto i = m.find(c); return i == m.end() ? nullptr : i->second; }
+  static int adv(unsigned c, int f) { if (c == ' ' || c == 0xA0) return 4*f; const Glyph* g = glyph(c); return (g ? g->w : 5)*f+f+(f+1)/2; }
+  static int width(const std::string& s, int f) { int w = 0; for (size_t i = 0; i < s.size();) w += adv(::next(s, i), f); return w; }
+  struct Line { SDL_Texture* t; int w, h; unsigned long used; }; std::map<std::string, Line> lines; unsigned long frame = 0;
+  // y = top of the capitals, which are 7 f tall; line < 0 means no outline
+  void text(const std::string& s, int x, int y, int f, unsigned c = 0xffffff, int line = 0x10161c, int a = 255) {
+    if (s.empty() || a <= 0) return; std::string key = std::to_string(f)+","+std::to_string(c)+","+std::to_string(line)+","+s; auto it = lines.find(key);
+    if (it == lines.end()) { const int o = f, w = width(s, f)+2*o, h = 12*f+2*o; SDL_Surface* q = SDL_CreateRGBSurfaceWithFormat(0, w, h, 32, SDL_PIXELFORMAT_RGBA32); if (!q) return;
+      for (int pass = line < 0 ? 1 : 0; pass < 2; pass++) { int g = pass ? 0 : o, X = o; Uint32 v = pass ? SDL_MapRGB(q->format, c>>16&255, c>>8&255, c&255) : SDL_MapRGB(q->format, line>>16&255, line>>8&255, line&255);
+        for (size_t i = 0; i < s.size();) { unsigned cp = ::next(s, i); const Glyph* gl = glyph(cp); auto box = [&](int bx, int by, int bw, int bh) { R d{X+bx-g, o+by-g, bw+2*g, bh+2*g}; SDL_FillRect(q, &d, v); };
+          if (gl) for (int j = 0; j < 12; j++) for (int k = 0; k < 8; k++) { if (gl->rows[j]>>k&1) box(k*f, j*f, f+(f+1)/2, f); } else if (cp != ' ' && cp != 0xA0) { box(0, 3*f, 5*f, f); box(0, 9*f, 5*f, f); box(0, 3*f, f, 7*f); box(4*f, 3*f, f, 7*f); }
+          X += adv(cp, f); } }
+      SDL_Texture* t = SDL_CreateTextureFromSurface(r, q); SDL_FreeSurface(q); if (!t) return; SDL_SetTextureBlendMode(t, SDL_BLENDMODE_BLEND); it = lines.emplace(key, Line{t, w, h, 0}).first; }
+    Line& l = it->second; l.used = frame; SDL_SetTextureAlphaMod(l.t, a); R d{x-f, y-4*f, l.w, l.h}; SDL_RenderCopy(r, l.t, nullptr, &d); }
+  void center(const std::string& s, int x, int y, int f, unsigned c = 0xffffff, int line = 0x10161c, int a = 255) { text(s, x-(width(s, f)-f)/2, y, f, c, line, a); }
+  // forget text nobody has drawn for a while
+  void sweep() { if (++frame%120) return; for (auto i = lines.begin(); i != lines.end();) if (frame-i->second.used > 240) { SDL_DestroyTexture(i->second.t); i = lines.erase(i); } else ++i; }
+  static std::vector<std::string> wrap(const std::string& s, int max, int f) {
+    std::vector<std::string> L{""}; for (size_t i = 0; i <= s.size();) { size_t e = s.find(' ', i); if (e == std::string::npos) e = s.size(); std::string w = s.substr(i, e-i); i = e+1;
+      while (width(w, f) > max) { size_t n = 0, ok = 0; while (n < w.size()) { size_t m = n; ::next(w, m); if (width(w.substr(0, m), f) > max && ok) break; ok = n = m; } if (!L.back().empty()) L.push_back(""); L.back() = w.substr(0, ok); w = w.substr(ok); L.push_back(""); if (w.empty()) break; }
+      std::string t = L.back().empty() ? w : L.back()+" "+w; if (width(t, f) > max) L.push_back(w); else L.back() = t; }
+    L.erase(std::remove(L.begin(), L.end(), ""), L.end()); return L; }
+};
+
+// ---- sound: every effect is a few decaying tones or filtered noise ----
+class Sound {
+  struct V { int type; double f, f2, d, v, at, t = 0, ph = 0, lp = 0; }; std::vector<V> vs; SDL_AudioDeviceID dev = 0; double rate = 48000; unsigned seed = 1;
+  static void cb(void* u, Uint8* b, int n) { auto& s = *static_cast<Sound*>(u); auto* o = reinterpret_cast<float*>(b); n /= 4; std::fill(o, o+n, 0.f);
+    for (auto& v : s.vs) for (int i = 0; i < n && v.t < v.at+v.d; i++, v.t += 1/s.rate) { double t = v.t-v.at; if (t < 0) continue; double k = t/v.d, g = v.v*std::pow(.0001/v.v, k), x;
+      if (v.type == 3) { s.seed = s.seed*1664525+1013904223; double w = (s.seed>>8)/8388608.-1; v.lp += (w-v.lp)*std::min(1., 6.283*v.f/s.rate); x = v.lp; } else { v.ph += v.f*std::pow(v.f2/v.f, k)/s.rate; double p = v.ph-std::floor(v.ph); x = v.type == 0 ? (p < .5 ? 1 : -1) : v.type == 1 ? 4*std::fabs(p-.5)-1 : 2*p-1; }
+      o[i] += float(x*g); }
+    s.vs.erase(std::remove_if(s.vs.begin(), s.vs.end(), [](const V& v) { return v.t >= v.at+v.d; }), s.vs.end()); }
+  void tone(double f, double f2, double d, double v, int type = 0, double at = 0) { vs.push_back({type, f, f2, d, v, at}); } void hiss(double f, double d, double v) { vs.push_back({3, f, f, d, v, 0}); }
+ public:
+  bool mute = false;
+  void open() { SDL_AudioSpec w{}, h{}; w.freq = 48000; w.format = AUDIO_F32SYS; w.channels = 1; w.samples = 512; w.callback = cb; w.userdata = this; dev = SDL_OpenAudioDevice(nullptr, 0, &w, &h, SDL_AUDIO_ALLOW_FREQUENCY_CHANGE); if (dev) { rate = h.freq; SDL_PauseAudioDevice(dev, 0); } }
+  void close() { if (dev) SDL_CloseAudioDevice(dev); dev = 0; }
+  void play(const std::string& n, double k = 0) { if (mute || !dev) return; SDL_LockAudioDevice(dev); if (vs.size() < 40) {
+    if (n == "jump") tone(230,430,.11,.035); else if (n == "land") hiss(500,.07,.12); else if (n == "swing") hiss(1800,.06,.05); else if (n == "hit") { hiss(1100,.07,.2); tone(150+k*90,80,.07,.1,1); } else if (n == "break") { hiss(2200,.17,.24); tone(210,60,.15,.12,1); }
+    else if (n == "place") { tone(180,120,.07,.14,1); hiss(700,.05,.12); } else if (n == "plant") tone(300,520,.09,.08,1); else if (n == "pick") tone(620,920,.08,.045); else if (n == "burn") { hiss(3200,.25,.22); tone(300,110,.2,.05,2); } else if (n == "die") tone(420,70,.55,.08,2);
+    else if (n == "buy") { int i = 0; for (double f : {523,659,784,1047}) tone(f,f,.13,.05,0,i++*.07); } else if (n == "star") tone(1900,2400,.07,.018,1); else if (n == "gem") { tone(988,988,.06,.04); tone(1319,1319,.12,.04,0,.06); } else if (n == "chat") tone(760,700,.05,.04,1);
+    else if (n == "door") { tone(392,392,.08,.05,1); tone(523,523,.12,.05,1,.08); } else if (n == "no") tone(170,120,.13,.04); } SDL_UnlockAudioDevice(dev); }
+};

@@ -1,0 +1,35 @@
+services:
+  underlands:
+    container_name: underlands
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: underlands:latest
+    pull_policy: build
+    restart: unless-stopped
+    stop_grace_period: 10s
+    ports:
+      - "8123:8123"
+    environment:
+      HOST: "0.0.0.0"
+      PORT: "8123"
+      DATA: "/data/world.json"
+      WEB: "/app/web"
+    volumes:
+      - /datastore/underlands/data:/data
+    networks:
+      - edge
+      - octobot-net
+    labels:
+      - 'traefik.enable=true'
+      - 'traefik.docker.network=edge'
+      - 'traefik.http.routers.underlands.rule=Host(`underlands.octotech.az`)'
+      - 'traefik.http.routers.underlands.entrypoints=web,websecure'
+      - 'traefik.http.routers.underlands.tls=true'
+      - 'traefik.http.services.underlands.loadbalancer.server.port=8123'
+
+networks:
+  edge:
+    external: true
+  octobot-net:
+    external: true
