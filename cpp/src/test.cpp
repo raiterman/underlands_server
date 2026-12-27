@@ -1,4 +1,5 @@
 // Rule tests:  ctest --test-dir cpp/build
+#include "ads.hpp"
 #include "sim.hpp"
 #include <iostream>
 #define CHECK(x) do { if (!(x)) { std::cerr << "HATA satır " << __LINE__ << ": " #x "\n"; return 1; } } while (0)
@@ -57,10 +58,50 @@ int main() {
   bool bigGem = false; for (auto& [id, d] : w.drops) if (d.item == GEM && d.n >= 110) bigGem = true;
   CHECK(bigGem); q = 0.99; inv.erase(SUGARCANE); inv.erase(CHANDELIER);
   a.prof->gems = 195;
+  // blocks hold in mid-air
+  inv[1] = 5; w.map[(GY-4)*WW+52] = 0; at(1, "use", 52, GY-4, 1); CHECK(w.map[(GY-4)*WW+52] == 1 && inv[1] == 4);
+  // lock access: only the owner gives it, it lets you build but not take the lock
+  Player& b = w.players.at(2); auto& bin = b.prof->inv; bin[1] = 5; auto acc = [&](int id, const char* k, int v) { say(id, J::obj({{"t","access"}, {k,v}})); };
+  acc(2, "id", 2); acc(2, "id", 1); CHECK(w.access.empty()); acc(1, "id", 1); acc(1, "id", 77); CHECK(w.access.empty()); acc(1, "id", 2); acc(1, "id", 2); CHECK(w.access.size() == 1 && last(2, "owner")["can"].yes() && !last(2, "owner")["mine"].yes() && !last(2, "owner")["list"]);
+  CHECK(last(1, "owner")["list"].a.size() == 1 && last(1, "owner")["list"].a[0]["id"].i() == 2); at(2, "use", 50, GY-3, 1); CHECK(w.map[(GY-3)*WW+50] == 1 && bin[1] == 4);
+  for (int n = 0; n < 12; n++) at(2, "hit", 53, GY-1); CHECK(w.map[(GY-1)*WW+53] == LOCK && last(2, "msg")["s"].s.find("sahibi") != std::string::npos);
+  { J sv; CHECK(J::parse(h.save().str(), sv)); Hub h3(env(), sv); auto& w3 = *h3.worlds["KALE"]; CHECK(w3.access.size() == 1 && w3.access[0].token == b.token); }
+  for (auto& s : sent) CHECK(s.second["t"].s == "hello" || s.second["t"].s == "welcome" || (s.second.str().find(a.token) == std::string::npos && s.second.str().find(b.token) == std::string::npos));
+  acc(1, "n", w.access[0].n); CHECK(w.access.empty() && !last(2, "owner")["can"].yes()); at(2, "use", 50, GY-4, 1); CHECK(!w.map[(GY-4)*WW+50]);
+  // trade: ask, answer, offer, agree twice
+  auto tr = [&](int id, const char* act, J x = J::obj()) { x.set("t", "trade"); x.set("a", act); say(id, x); }; auto agree = [&](int id) { tr(id, "ok", J::obj({{"v",last(id, "trade")["v"].i()}})); }; auto open = [&] { now += 25000; tr(1, "ask", J::obj({{"id",2}})); CHECK(last(2, "trade")["s"].s == "ask"); tr(2, "ask", J::obj({{"id",1}})); CHECK(w.trades.size() == 1); return 0; };
+  inv.clear(); bin.clear(); inv[5] = 10; bin[7] = 4; bin[SEED+1] = 2; a.prof->gems = 195; b.prof->gems = 40;
+  tr(1, "ask", J::obj({{"id",1}})); tr(1, "ok"); CHECK(w.trades.empty()); now += 25000; tr(1, "ask", J::obj({{"id",2}})); tr(2, "no", J::obj({{"id",1}})); tr(2, "ask", J::obj({{"id",1}})); CHECK(w.trades.empty()); tr(1, "no", J::obj({{"id",2}}));
+  CHECK(!open()); tr(1, "offer", J::obj({{"item",5}, {"n",11}})); tr(1, "offer", J::obj({{"item",5}, {"n",-1}})); CHECK(w.trades[0].items[0].empty()); tr(1, "offer", J::obj({{"item",5}, {"n",6}})); tr(2, "offer", J::obj({{"item",7}, {"n",4}}));
+  agree(1); const int oldV = w.trades[0].v; tr(2, "offer", J::obj({{"item",7}, {"n",3}})); CHECK(!w.trades[0].ok[0]); tr(1, "ok", J::obj({{"v",oldV}})); CHECK(!w.trades[0].ok[0]);
+  agree(1); agree(2); CHECK(w.trades[0].stage == 2 && inv[5] == 10); agree(1); agree(1); CHECK(inv[5] == 10); agree(2); CHECK(w.trades.empty() && inv[5] == 4 && inv[7] == 3 && bin[5] == 6 && bin[7] == 1 && a.prof->gems == 195 && b.prof->gems == 40);
+  // things that went missing, a full bag, leaving
+  CHECK(!open()); tr(1, "offer", J::obj({{"item",5}, {"n",4}})); agree(1); agree(2); agree(1); say(1, J::obj({{"t","trash"}, {"item",5}, {"n",1}})); agree(2); CHECK(w.trades.empty() && inv[5] == 3 && bin[5] == 6);
+  bin[5] = MAX-1; CHECK(!open()); tr(1, "offer", J::obj({{"item",5}, {"n",3}})); agree(1); agree(2); agree(1); agree(2); CHECK(w.trades.empty() && inv[5] == 3 && bin[5] == MAX-1);
+  CHECK(!open()); agree(1); agree(2); CHECK(w.trades[0].stage == 1); tr(1, "cancel"); CHECK(w.trades.empty() && last(2, "trade")["s"].i(-1) == 0); CHECK(!open()); say(2, J::obj({{"t","exit"}})); CHECK(w.trades.empty()); enter(2, "KALE"); a.prof->gems = 195;
+  // placed doors: inside the world, to another world, closed ones; settings only for people on the lock
+  auto here = [&](int id, int i, int jj) { say(id, J::obj({{"t","p"}, {"s",J::list({i*T+16, jj*T+T, 0, 0, 1, 1, "", 0, 1})}})); }; const int g1 = (GY-3)*WW+48, g2 = (GY-6)*WW+48; here(1, 50, GY-4); inv[ENTRANCE] = 2; inv[MUSICBOX] = inv[ROULETTE] = 1; inv[PLATFORM] = 3; inv[VELVET] = 2;
+  at(1, "use", 48, GY-3, ENTRANCE); at(1, "use", 48, GY-6, ENTRANCE); CHECK(w.map[g1] == ENTRANCE && w.map[g2] == ENTRANCE && !solid(ENTRANCE));
+  auto gate = [&](int id, int jj, const char* nm, const char* to, bool op) { say(id, J::obj({{"t","gate"}, {"i",48}, {"j",jj}, {"label","Üst \n kat"}, {"id",nm}, {"to",to}, {"open",op}})); }; auto pass = [&](int id, int jj) { now += 1000; say(id, J::obj({{"t","go"}, {"i",48}, {"j",jj}})); };
+  gate(2, GY-3, "x", "y", true); CHECK(w.gates[g1].id.empty()); gate(1, GY-3, "alt", "ust", true); gate(1, GY-6, "ust!", "BOS2:kapı", false); CHECK(w.gates[g1].label == "Üst kat" && w.gates[g1].to == "UST" && w.gates[g2].id == "UST" && w.gates[g2].to == "BOS2:KAP");
+  here(1, 48, GY-3); pass(1, GY-3); CHECK(int(last(1, "tp")["y"].num()) == (GY-5)*T); here(2, 48, GY-3); pass(2, GY-3); CHECK(!last(2, "tp")); CHECK(!last(2, "gate")["to"] && last(2, "gate")["on"].yes());
+  pass(2, GY-6); CHECK(!h.worlds.count("BOS2")); gate(1, GY-6, "ust", "BOS2:KAP", true); hi(3); enter(3, "KALE"); here(3, 48, GY-6); pass(3, GY-6); CHECK(last(3, "welcome")["world"].s == "BOS2" && !last(3, "welcome")["at"]); say(3, J::obj({{"t","exit"}}));
+  // music box, wheel, platform, wall paper
+  here(1, 50, GY-4); at(1, "use", 49, GY-5, MUSICBOX); at(1, "use", 50, GY-6, ROULETTE); say(1, J::obj({{"t","tune"}, {"i",49}, {"j",GY-5}, {"n",3}})); say(2, J::obj({{"t","tune"}, {"i",49}, {"j",GY-5}, {"n",1}})); say(1, J::obj({{"t","tune"}, {"i",49}, {"j",GY-5}, {"n",99}})); CHECK(w.tunes[(GY-5)*WW+49].n == 3 && last(2, "tune")["n"].i() == 3);
+  here(2, 50, GY-4); at(2, "hit", 50, GY-6); CHECK(last(1, "spin") && !last(1, "spun")); q = .5; now += SPIN_MS; h.tick(); q = .99; CHECK(last(1, "spun")["n"].i() == 18 && last(1, "spun")["s"].s.find("kırmızı") != std::string::npos && w.map[(GY-6)*WW+50] == ROULETTE);
+  at(1, "use", 51, GY-3, PLATFORM); CHECK(w.map[(GY-3)*WW+51] == PLATFORM); here(1, 50, GY-4); say(1, J::obj({{"t","toss"}, {"item",PLATFORM}, {"n",1}})); CHECK(int(w.drops.rbegin()->second.y) == (GY-3)*T-7); at(1, "use", 52, GY-5, VELVET); CHECK(w.bg[(GY-5)*WW+52] == VELVET); for (int n = 0; n < 3; n++) at(1, "hit", 52, GY-5); CHECK(!w.bg[(GY-5)*WW+52] && w.drops.rbegin()->second.item == VELVET);
+  { J sv; CHECK(J::parse(h.save().str(), sv)); Hub h4(env(), sv); auto& w4 = *h4.worlds["KALE"]; CHECK(w4.gates[g1].to == "UST" && w4.gates[g2].open && w4.tunes.size() == 1 && w4.map == w.map); }
+  for (int n = 0; n < 4; n++) at(1, "hit", 49, GY-5); CHECK(w.tunes.empty());
   // save and load
   J sv; CHECK(J::parse(h.save().str(), sv)); Hub h2(env(), sv); CHECK(h2.worlds["KALE"]->map == w.map && h2.worlds["KALE"]->bg == w.bg && h2.worlds["KALE"]->ownerToken == a.token && h2.profiles[a.token]->gems == 195);
   enter(1, "BOS"); say(1, J::obj({{"t","exit"}})); CHECK(!h.worlds.count("BOS")); enter(1, "START"); inv[LOCK] = 1; at(1, "use", 51, GY-1, LOCK); CHECK(h.worlds["START"]->ownerToken.empty());
+  { Hub h5(env()); J hello; auto in = [&](int id, const std::string& tk, bool back) { h5.handle(id, J::obj({{"t","hi"}, {"token",tk}, {"back",back}})); return last(id, "hello")["token"].s; }; const std::string tk = in(11, "", false); CHECK(in(12, tk, false) != tk && in(13, tk, true) == tk && h5.conns.size() == 2 && !h5.conns.count(11)); }
+  { // the example from the ad network's own documentation, then one reward and nothing for repeats or strangers
+    auto q = ads::query("transaction_id=8ee08f32ae611231b0a49d1bd66e9bf193132561&amount=0.10&payout=1.50&user_id=testuser123456&click_id=1234abcd5678021&offer_name=TEST+OFFER"); const std::string k = "9f2228fea0d8e7ce10b2ac36053db14c", s = "62a32725866780ada1dec3d62232645f2801e05a91df7b0202e9b780f804f04b"; CHECK(ads::genuine(q, k, s) && !ads::genuine(q, "", s) && !ads::genuine(q, k, "")); q["amount"] = "9"; CHECK(!ads::genuine(q, k, s));
+    CHECK(sha::hex(sha::raw("abc")) == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+    Hub h6(env()); h6.adGems = 100; h6.handle(21, J::obj({{"t","hi"}})); const std::string tk = last(21, "hello")["token"].s, id = last(21, "ad")["id"].s; h6.handle(21, J::obj({{"t","enter"}, {"w","START"}})); const int was = h6.profiles[tk]->gems; CHECK(ads::goodId(id) && h6.reward(id, "a1") && !h6.reward(id, "a1") && !h6.reward(std::string(32, 'a'), "a2") && h6.profiles[tk]->gems == was+100 && last(21, "adpaid")["gems"].i() == was+100);
+    J sv; CHECK(J::parse(h6.save().str(), sv)); Hub h7(env(), sv); h7.adGems = 100; CHECK(!h7.reward(id, "a1") && h7.reward(id, "a3") && h7.profiles[tk]->gems == was+200); }
   // junk must never crash it
-  std::mt19937 g(7); const char* ks[] = {"p","chat","buy","wear","trash","toss","hit","use","enter","flag","hi","exit"}; for (int n = 0; n < 200000; n++) { auto v = [&]() -> J { switch (g()%7) { case 0: return J(); case 1: return int(g()%400)-100; case 2: return 1e300; case 3: return "START"; case 4: return J::list({1,"x",3}); case 5: return -.5; default: return int(g()%60); } }; J s = J::arr(); for (unsigned c = g()%11; c--;) s.push(v()); now += 50; h.handle(1+g()%3, J::obj({{"t",ks[g()%12]}, {"s",g()%2 ? s : v()}, {"i",v()}, {"j",v()}, {"item",v()}, {"n",v()}, {"id",v()}, {"w",v()}, {"flag",v()}, {"token",v()}})); if (n%50 == 0) { sent.clear(); h.tick(); } }
+  std::mt19937 g(7); const char* as[] = {"ask","ask","offer","offer","ok","back","cancel"}; const char* ks[] = {"p","chat","buy","wear","trash","toss","hit","use","enter","flag","hi","exit","trade","trade","access","look","gate","tune","go"}; for (int n = 0; n < 200000; n++) { auto v = [&]() -> J { switch (g()%7) { case 0: return J(); case 1: return int(g()%400)-100; case 2: return 1e300; case 3: return "START"; case 4: return J::list({1,"x",3}); case 5: return -.5; default: return int(g()%60); } }; J s = J::arr(); for (unsigned c = g()%11; c--;) s.push(v()); now += 50; h.handle(1+g()%3, J::obj({{"t",ks[g()%19]}, {"s",g()%2 ? s : v()}, {"i",v()}, {"j",v()}, {"item",v()}, {"n",v()}, {"id",v()}, {"w",v()}, {"flag",v()}, {"token",v()}, {"a",as[g()%7]}, {"v",v()}, {"to",v()}, {"label",v()}, {"open",v()}})); if (n%50 == 0) { sent.clear(); h.tick(); } }
   std::cout << "kurallar tamam\n";
 }

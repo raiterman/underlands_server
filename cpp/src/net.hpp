@@ -15,6 +15,10 @@
 #include <string>
 #include <sys/socket.h>
 #include <unistd.h>
+#ifdef UNDERLANDS_TLS
+#include <openssl/err.h>
+#include <openssl/ssl.h>
+#endif
 
 inline double nowMs() { return double(std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count()); }
 inline double rnd() { static std::mt19937 g{std::random_device{}()}; return std::uniform_real_distribution<double>(0, 1)(g); }
@@ -53,30 +57,95 @@ inline int unframe(std::string& buf, int& op, std::string& body, size_t limit, b
   body = buf.substr(o+m, n); if (masked) for (size_t i = 0; i < n; i++) body[i] ^= buf[o+(i&3)]; buf.erase(0, o+m+n); return 1;
 }
 
+#ifdef UNDERLANDS_TLS
+// the system's list of certificate authorities, wherever this machine keeps it
+inline bool trust(SSL_CTX* c) { SSL_CTX_set_default_verify_paths(c); for (const char* p : {"/etc/ssl/cert.pem", "/etc/ssl/certs/ca-certificates.crt"}) if (access(p, R_OK) == 0) SSL_CTX_load_verify_locations(c, p, nullptr); ERR_clear_error(); SSL_CTX_set_verify(c, SSL_VERIFY_PEER, nullptr); return true; }
+#endif
 // WebSocket client, polled once a frame; never blocks after the address lookup
 class Client {
  public:
-  enum S { Closed, Connecting, Shaking, Open } st = Closed;
+  enum S { Closed, Connecting, TlsShaking, Shaking, Open } st = Closed;
   ~Client() { close(); }
-  void close() { if (fd >= 0) ::close(fd); fd = -1; st = Closed; in.clear(); outb.clear(); }
-  bool start(const std::string& host, const std::string& port) {
-    close(); addrinfo hint{}, *res = nullptr; hint.ai_socktype = SOCK_STREAM; hint.ai_family = AF_INET; if (getaddrinfo(host.c_str(), port.c_str(), &hint, &res) || !res) return false;
-    fd = socket(res->ai_family, SOCK_STREAM, 0); if (fd < 0) { freeaddrinfo(res); return false; } setup(fd); int r = connect(fd, res->ai_addr, res->ai_addrlen); bool ok = r == 0 || errno == EINPROGRESS; freeaddrinfo(res); if (!ok) { close(); return false; }
-    std::string k; for (int i = 0; i < 16; i++) k += char(rnd()*256); key = base64(k); std::string h = host+":"+port; begun = nowMs(); st = Connecting;
-    hello = "GET /ws HTTP/1.1\r\nHost: "+h+"\r\nOrigin: http://"+h+"\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: "+key+"\r\n\r\n"; return true;
+  void close() {
+#ifdef UNDERLANDS_TLS
+    if (ssl) { SSL_shutdown(ssl); SSL_free(ssl); ssl = nullptr; }
+    if (ctx) { SSL_CTX_free(ctx); ctx = nullptr; }
+#endif
+    if (fd >= 0) ::close(fd);
+    fd = -1; st = Closed; in.clear(); outb.clear(); tls = false;
+  }
+  bool start(const std::string& host, const std::string& port, bool useTls = false) {
+    close(); tls = useTls || port == "443";
+#ifndef UNDERLANDS_TLS
+    if (tls) return false;
+#endif
+    addrinfo hint{}, *res = nullptr; hint.ai_socktype = SOCK_STREAM; hint.ai_family = AF_UNSPEC; if (getaddrinfo(host.c_str(), port.c_str(), &hint, &res) || !res) return false;
+    fd = socket(res->ai_family, res->ai_socktype, res->ai_protocol); if (fd < 0) { freeaddrinfo(res); return false; } setup(fd); int r = connect(fd, res->ai_addr, res->ai_addrlen); bool ok = r == 0 || errno == EINPROGRESS; freeaddrinfo(res); if (!ok) { close(); return false; }
+    std::string k; for (int i = 0; i < 16; i++) k += char(rnd()*256); key = base64(k);
+    std::string h = ((tls && port == "443") || (!tls && port == "80")) ? host : host+":"+port;
+    std::string origin = (tls ? "https://" : "http://") + h;
+    srvHost = host; begun = nowMs(); st = Connecting;
+    hello = "GET /ws HTTP/1.1\r\nHost: "+h+"\r\nOrigin: "+origin+"\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: "+key+"\r\n\r\n"; return true;
   }
   void send(const std::string& s) { if (st == Open) { outb += frame(1, s, true); flush(); } }
   template <class F> void poll(F got) {
-    if (st == Closed) return; if (st != Open && nowMs()-begun > 2500) return close();
-    if (st == Connecting) { pollfd p{fd, POLLOUT, 0}; if (::poll(&p, 1, 0) <= 0) return; int e = 0; socklen_t l = sizeof e; getsockopt(fd, SOL_SOCKET, SO_ERROR, &e, &l); if (e) return close(); st = Shaking; outb = hello; }
+    if (st == Closed) return; if (st != Open && nowMs()-begun > 6000) return close();
+    if (st == Connecting) {
+      pollfd p{fd, POLLOUT, 0}; if (::poll(&p, 1, 0) <= 0) return; int e = 0; socklen_t l = sizeof e; getsockopt(fd, SOL_SOCKET, SO_ERROR, &e, &l); if (e) return close();
+#ifdef UNDERLANDS_TLS
+      if (tls) {
+        ctx = SSL_CTX_new(TLS_client_method());
+        if (!ctx || !trust(ctx)) return close();
+        ssl = SSL_new(ctx);
+        if (!ssl) return close();
+        SSL_set_tlsext_host_name(ssl, srvHost.c_str());
+        SSL_set1_host(ssl, srvHost.c_str());
+        SSL_set_fd(ssl, fd);
+        st = TlsShaking;
+      } else
+#endif
+      { st = Shaking; outb = hello; }
+    }
+#ifdef UNDERLANDS_TLS
+    if (st == TlsShaking) {
+      int r = SSL_connect(ssl);
+      if (r == 1) { st = Shaking; outb = hello; }
+      else { int err = SSL_get_error(ssl, r); if (err != SSL_ERROR_WANT_READ && err != SSL_ERROR_WANT_WRITE) return close(); return; }
+    }
+#endif
     flush(); if (st == Closed) return; char b[16384]; bool gone = false;
-    for (;;) { ssize_t n = recv(fd, b, sizeof b, 0); if (n > 0) { in.append(b, n); continue; } if (n == 0 || (errno != EAGAIN && errno != EWOULDBLOCK && errno != EINTR)) gone = true; break; }
+    for (;;) {
+#ifdef UNDERLANDS_TLS
+      if (tls) {
+        int n = SSL_read(ssl, b, sizeof b);
+        if (n > 0) { in.append(b, n); continue; }
+        int err = SSL_get_error(ssl, n);
+        if (err != SSL_ERROR_WANT_READ && err != SSL_ERROR_WANT_WRITE) gone = true;
+        break;
+      }
+#endif
+      ssize_t n = recv(fd, b, sizeof b, 0); if (n > 0) { in.append(b, n); continue; } if (n == 0 || (errno != EAGAIN && errno != EWOULDBLOCK && errno != EINTR)) gone = true; break;
+    }
     if (st == Shaking) { size_t e = in.find("\r\n\r\n"); if (e != std::string::npos) { std::string h = in.substr(0, e+2); in.erase(0, e+4); if (h.compare(0, 12, "HTTP/1.1 101") || h.find(acceptKey(key)) == std::string::npos) return close(); st = Open; } }
     int op; std::string body; while (st == Open) { int r = unframe(in, op, body, 4<<20, false); if (r < 0) return close(); if (!r) break; if (op == 8) return close(); if (op == 9) outb += frame(10, body, true); if (op == 1) got(body); }
     if (gone) close(); else flush();
   }
  private:
-  void flush() { while (!outb.empty()) { ssize_t n = ::send(fd, outb.data(), outb.size(), MSG_NOSIGNAL); if (n <= 0) { if (errno != EAGAIN && errno != EWOULDBLOCK && errno != EINTR) close(); return; } outb.erase(0, n); } }
-  int fd = -1; std::string in, outb, key, hello; double begun = 0;
+  void flush() {
+    while (!outb.empty()) {
+#ifdef UNDERLANDS_TLS
+      if (tls) {
+        int n = SSL_write(ssl, outb.data(), int(outb.size()));
+        if (n <= 0) { int err = SSL_get_error(ssl, n); if (err != SSL_ERROR_WANT_READ && err != SSL_ERROR_WANT_WRITE) close(); return; }
+        outb.erase(0, n); continue;
+      }
+#endif
+      ssize_t n = ::send(fd, outb.data(), outb.size(), MSG_NOSIGNAL); if (n <= 0) { if (errno != EAGAIN && errno != EWOULDBLOCK && errno != EINTR) close(); return; } outb.erase(0, n);
+    }
+  }
+  int fd = -1; bool tls = false; std::string in, outb, key, hello, srvHost; double begun = 0;
+#ifdef UNDERLANDS_TLS
+  SSL_CTX* ctx = nullptr; SSL* ssl = nullptr;
+#endif
 };
 }

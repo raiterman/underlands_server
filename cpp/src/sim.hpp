@@ -2,6 +2,7 @@
 // Messages and the save file match the browser version, so both can share a server and a world.
 #pragma once
 #include "json.hpp"
+#include "sha256.hpp"
 #include <algorithm>
 #include <functional>
 #include <map>
@@ -10,9 +11,12 @@
 #include <set>
 
 namespace sim {
-constexpr int T = 32, WW = 100, WH = 40, GY = 18, SPAWN = 50, DOOR = 13, BEDROCK = 4, LAVA = 18, LOCK = 20, ATM = 21, XMAS_BLOCK = 22, EMERALD_BLK = 23, SAPPHIRE_BLK = 24, NEON_BLK = 25, ROYAL_BLK = 26, CANDY_BLK = 27, SUGARCANE = 28, CHANDELIER = 29, GLASS = 14, LAMP = 16, CAVE = 17, SEED = 100, GEAR = 200, MAX = 200, GEM = -1;
-constexpr int PICKAXE = 201, CROWN = 202, WINGS = 203, XMAS_PICKAXE = 210, GOLD_ARMOR = 215, DIAMOND_SWORD = 218, NEVER = 1<<30, ATM_GEMS = 560;
-constexpr double ATM_CD = 86400000.0;
+constexpr int T = 32, WW = 100, WH = 40, GY = 18, SPAWN = 50, DOOR = 13, BEDROCK = 4, LAVA = 18, LOCK = 20, ATM = 21, XMAS_BLOCK = 22, EMERALD_BLK = 23, SAPPHIRE_BLK = 24, NEON_BLK = 25, ROYAL_BLK = 26, CANDY_BLK = 27, SUGARCANE = 28, CHANDELIER = 29, PLATFORM = 30, GOLD_PLATFORM = 31, BANK_PLATFORM = 32, VELVET = 33, VAULT = 34, ENTRANCE = 35, ROULETTE = 36, MUSICBOX = 37, GLASS = 14, LAMP = 16, CAVE = 17, SEED = 100, GEAR = 200, MAX = 200, GEM = -1;
+constexpr int PICKAXE = 201, CROWN = 202, WINGS = 203, XMAS_PICKAXE = 210, GOLD_ARMOR = 215, DIAMOND_SWORD = 218, GOLD_WINGS = 219, DEVIL_WINGS = 220, DOG = 221, CAT = 222, DRAGON = 223, PENGUIN = 224, SLIME = 225, NEVER = 1<<30, ATM_GEMS = 560;
+constexpr double ATM_CD = 86400000.0, SPIN_MS = 3200;
+inline const char* const TUNES[] = {"Sabah Yürüyüşü","Kristal Mağara","Casino Gecesi","Orman Dansı","Ay Işığı","Korsan Şarkısı"};
+constexpr int NTUNES = 6;
+inline bool redPocket(int n) { static const std::set<int> R{1,3,5,7,9,12,14,16,18,19,21,23,25,27,30,32,34,36}; return R.count(n); }
 
 // hp = punches, grow = seconds, gem = most gems one break can give, c = [main, dark, light]
 struct Item { int id; const char* name; const char* img; int hp, grow, gem; unsigned c[3]; const char* info = ""; bool bg = false, lock = false; const char* wear = nullptr; int rare = 0; };
@@ -33,6 +37,9 @@ inline const Item ITEMS[] = {
   {27,"Şeker Blok","candy_blk",3,0,0,{0xe0283c,0x601018,0xfff8f8},"Tatlı çizgili şeker bloğu."},
   {28,"Sugarcane","sugarcane",3,25,65,{0x58c838,0x2c781c,0xa8f470},"Hızlı büyür, çok bol gem düşürür!"},
   {29,"Chandelier","chandelier",5,60,220,{0xffd84a,0x8a580c,0xfff8b0},"Efsane farm bloğu! Çok yüksek gem düşürür ve ışık saçar."},
+  {30,"Ahşap Platform","platform",2,0,0,{0xbd8240,0x5a3413,0xdba45c},"Alttan içinden zıplarsın, üstünde durursun. Aşağı tuşuyla inersin."}, {31,"Altın Platform","gold_platform",3,0,0,{0xf4c020,0xb0740c,0xfff29c},"Avizelere yakışan yaldızlı platform. Alttan içinden zıplanır."}, {32,"Banka Platformu","bank_platform",3,0,0,{0x4c78b0,0x203c68,0x9cd0f4},"ATM köşeleri için çelik platform. Alttan içinden zıplanır."},
+  {33,"Kadife Duvar","velvet",3,0,0,{0xa82040,0x64102c,0xf4c020},"Avizelerin arkası için altın desenli kırmızı duvar kaplaması.",true}, {34,"Kasa Duvarı","vault",3,0,0,{0x40587c,0x24344c,0x88a8cc},"ATM'lerin arkası için çelik kasa duvarı.",true},
+  {35,"Geçiş Kapısı","entrance",4,0,0,{0x3c84d8,0x1c4080,0xa8dcff},"Her yere konur. İngiliz anahtarıyla dokunup adını ve nereye açılacağını yaz, önünde yukarı tuşuna basınca geçersin."}, {36,"Rulet Çarkı","roulette",6,0,0,{0xc02838,0x143c28,0xf4c020},"Vurunca döner ve 0 ile 36 arasında bir sayıda durur. Sonucu herkes görür."}, {37,"Müzik Kutusu","musicbox",4,0,0,{0x9c5c2c,0x50280c,0xf4c020},"İngiliz anahtarıyla dokunup şarkı seç, yakındaki herkes duyar."},
   {201,"Altın Kazma",0,0,0,0,{},"Blokları iki kat hızlı kırar ve vurdukça yıldız saçar.",false,false,"hand",80}, {202,"Kral Tacı",0,0,0,0,{},"Başında parlayan altın taç.",false,false,"head",120},
   {203,"Melek Kanadı",0,0,0,0,{},"Havadayken bir kez daha zıplatır.",false,false,"back",200}, {204,"Kırmızı Şapka",0,0,0,0,{},"Siperlikli kırmızı şapka.",false,false,"head",15},
   {205,"Güneş Gözlüğü",0,0,0,0,{},"Kapkara camlı havalı gözlük.",false,false,"face",30}, {206,"Kırmızı Tişört",0,0,0,0,{},"Kısa kollu kırmızı tişört.",false,false,"shirt",12},
@@ -46,6 +53,8 @@ inline const Item ITEMS[] = {
   {216,"Altın Pantolon",0,0,0,0,{},"Altın kaplamalı sağlam pantolon.",false,false,"pants",240},
   {217,"Alev Botu",0,0,0,0,{},"Ateş gibi parlayan botlar.",false,false,"feet",300},
   {218,"Elmas Kılıç",0,0,0,0,{},"Efsanevi elmas kılıç! Blokları 4 kat hızlı kırar ve yıldız saçar.",false,false,"hand",600},
+  {219,"Altın Melek Kanadı",0,0,0,0,{},"Som altın tüylü melek kanadı. Havadayken bir kez daha zıplatır.",false,false,"back",420}, {220,"Şeytan Kanadı",0,0,0,0,{},"Kızıl zarlı şeytan kanadı. Havadayken bir kez daha zıplatır.",false,false,"back",400},
+  {221,"Köpek Tasması",0,0,0,0,{},"Tasmanın ucunda peşinden koşan sadık bir köpek var.",false,false,"pet",90}, {222,"Kedi Tasması",0,0,0,0,{},"Tasmanın ucunda canı isterse gelen bir kedi var.",false,false,"pet",95}, {223,"Yavru Ejderha Tasması",0,0,0,0,{},"Tasmanın ucunda yanında uçan yavru bir ejderha var.",false,false,"pet",380}, {224,"Penguen Tasması",0,0,0,0,{},"Tasmanın ucunda paytak paytak yürüyen bir penguen var.",false,false,"pet",150}, {225,"Balçık Tasması",0,0,0,0,{},"Tasmanın ucunda zıp zıp zıplayan bir balçık var.",false,false,"pet",120},
 };
 inline const Item* item(int k) { static const auto tab = [] { std::vector<const Item*> v(GEAR+32); for (auto& i : ITEMS) v[i.id] = &i; return v; }(); return k > 0 && k < int(tab.size()) ? tab[k] : nullptr; }
 inline const int RECIPES[][3] = {{1,2,5},{1,5,7},{1,7,8},{2,7,3},{2,5,6},{5,8,10},{2,10,9},{5,6,11},{9,11,12},{5,9,14},{2,9,15},{11,14,16},{5,18,14}};
@@ -56,12 +65,18 @@ inline const Offer SHOP[] = {
   {"seeds","pack",10,0,0,5},{"sugarcane_pack","pack",20,28,150},{"chandelier_pack","pack",50,29,100},{"atm","pack",1000,21,5},{"xmas","pack",100,22,50,0,210,0.03},
   {"emerald_pack","pack",250,23,30},{"sapphire_pack","pack",250,24,30},{"neon_pack","pack",150,25,40},{"royal_pack","pack",400,26,25,0,215,0.05},{"candy_pack","pack",75,27,40},
   {"cave","pack",8,17,20},{"glass","pack",15,14,20},{"marble","pack",20,15,20},{"lantern","pack",30,16,10},
+  {"platform","pack",20,30,20},{"gold_platform","pack",60,31,20},{"bank_platform","pack",60,32,20},{"velvet","pack",80,33,25},{"vault","pack",80,34,25},
+  {"entrance","fun",150,35,1},{"musicbox","fun",1500,37,1},{"roulette","fun",2500,36,1},
+  {"gold_wings","one",150000,219,1},{"devil_wings","one",120000,220,1},
+  {"dog","pet",5000,221,1},{"cat","pet",5000,222,1},{"penguin","pet",9000,224,1},{"slime","pet",7000,225,1},{"dragon","pet",60000,223,1},
   {"cap","wear",15,204,1},{"shades","wear",20,205,1},{"red","wear",12,206,1},{"blue","wear",12,207,1},{"jeans","wear",14,208,1},{"boots","wear",10,209,1},
   {"hoodie","wear",1200,214,1},{"pirate","wear",2500,211,1},{"visor","wear",6000,212,1},{"cape","wear",12000,213,1},{"gold_armor","wear",15000,215,1},{"gold_pants","wear",12000,216,1},{"flame_boots","wear",18000,217,1},
 };
 inline int mix(int a, int b) { for (auto& r : RECIPES) if ((r[0]==a && r[1]==b) || (r[0]==b && r[1]==a)) return r[2]; return 0; }
 inline bool isSeed(int n) { return n > SEED && n < GEAR; }
-inline bool isDecorBlock(int k) { return k >= XMAS_BLOCK && k <= CANDY_BLK; }
+inline bool isDecorBlock(int k) { return (k >= XMAS_BLOCK && k <= CANDY_BLK) || (k >= PLATFORM && k <= MUSICBOX); }
+inline bool isPlatform(int k) { return k >= PLATFORM && k <= BANK_PLATFORM; }
+inline bool isWings(int k) { return k == WINGS || k == GOLD_WINGS || k == DEVIL_WINGS; }
 inline bool isItem(int n) { const Item* i = item(isSeed(n) ? n-SEED : n); return i && (n > GEAR ? i->wear != nullptr : n > SEED ? i->grow > 0 : i->grow > 0 || i->lock || i->id == ATM || isDecorBlock(i->id)); }
 inline J catalogJ() {
   J its = J::arr(), sh = J::arr();
@@ -78,13 +93,13 @@ inline J catalogJ() {
     const Item* I = O.item ? item(O.item) : nullptr;
     const char* title = O.item == ATM ? "ATM Paketi" : O.item == XMAS_BLOCK ? "Yılbaşı Paketi" : O.item == SUGARCANE ? "Sugarcane Paketi" : O.item == CHANDELIER ? "Chandelier Paketi" : O.item == EMERALD_BLK ? "Zümrüt Paketi" : O.item == SAPPHIRE_BLK ? "Safir Paketi" : O.item == NEON_BLK ? "Neon Paketi" : O.item == ROYAL_BLK ? "Kraliyet Paketi" : O.item == CANDY_BLK ? "Şeker Paketi" : I ? I->name : "Tohum Paketi";
     const char* info = O.seeds ? "İçinden rastgele 5 tohum çıkar: toprak, taş, kum, kütük veya yaprak." : O.item == XMAS_BLOCK ? "50 Yılbaşı Elması çıkar (%3 Yılbaşı Kazması). Blok kırınca %3 ihtimalle 50.000 gem!" : O.item == ROYAL_BLK ? "25 adet Altın Çerçeve çıkar. %5 ihtimalle Altın Zırh düşer!" : (I && I->info && *I->info) ? I->info : "Yerleştirmeye hazır blok.";
-    bool gold = O.item == PICKAXE || O.item == XMAS_BLOCK || O.item == DIAMOND_SWORD || O.item == ROYAL_BLK || O.item == CHANDELIER;
+    bool gold = O.item == PICKAXE || O.item == XMAS_BLOCK || O.item == DIAMOND_SWORD || O.item == ROYAL_BLK || O.item == CHANDELIER || O.item == GOLD_WINGS;
     sh.push(J::obj({{"id",O.id}, {"cat",O.cat}, {"price",O.price}, {"item",O.item}, {"count",O.count}, {"seeds",O.seeds},
       {"rareItem",O.rareItem}, {"rareChance",O.rareChance}, {"title",title}, {"info",info}, {"gold",gold}}));
   }
   return J::obj({{"t","catalog"}, {"items",its}, {"shop",sh}});
 }
-inline bool solid(int k) { return k > 0 && k != DOOR; }
+inline bool solid(int k) { return k > 0 && k != DOOR && k != ENTRANCE && !isPlatform(k); }
 inline int fdiv(double v) { return int(std::floor(v/T)); }
 
 using Map = std::vector<unsigned char>;
@@ -104,24 +119,36 @@ class World {
  public:
   std::string name; Env& env; Profiles& profiles; Map map, bg; bool dirty = false, touched = false;
   std::string ownerToken, ownerName; std::map<int, Player> players; std::map<int, Tree> trees; std::map<int, double> atms; std::map<int, Drop> drops; int nextDrop = 1;
+  struct Gate { std::string label, id, to; bool open = true; }; std::map<int, Gate> gates;   // doors people place; `to` is "id", "WORLD" or "WORLD:id"
+  struct Tune { int n; double at; }; std::map<int, Tune> tunes; struct Spin { int n = -1; double end = 0; int by = 0; }; std::map<int, Spin> spins;
+  struct Friend { int n; std::string token, name; }; std::vector<Friend> access; int nextFriend = 1;   // who else may build under the world lock
+  // Two people swapping things. Stage 1: both fill their side, stage 2: both look once more. Every change bumps v and takes both back to stage 1.
+  struct Trade { int who[2]; int stage = 1, v = 1; std::map<int,int> items[2]; bool ok[2] = {false, false}; };
+  std::vector<Trade> trades; struct Ask { int to; double at; }; std::map<int, Ask> asks;
+  static constexpr int TRADE_SLOTS = 4, FRIENDS = 20; static constexpr double ASK_MS = 20000;
   struct Hurt { int n; double at; }; std::map<int, Hurt> dmg;
 
   World(Env& e, Profiles& p, std::string n, const J& save = J()) : name(std::move(n)), env(e), profiles(p) {
     if (!unpack(save["map"], map)) { generate(); return; }
     touched = true; if (!unpack(save["bg"], bg)) { bg.assign(WW*WH, 0); std::fill(bg.begin()+GY*WW, bg.end(), CAVE); }
     ownerToken = save["owner"]["token"].s; ownerName = save["owner"]["name"].s;
+    if (!ownerToken.empty()) for (auto& f : save["owner"]["access"].a) if (goodToken(f["token"].s) && int(access.size()) < FRIENDS) access.push_back({nextFriend++, f["token"].s, f["name"].s});
     for (auto& t : save["trees"].a) if (t.a.size() == 2) { int k = t.a[1]["k"].i(), key = t.a[0].i(-1); if (key >= 0 && key < WW*WH && item(k) && item(k)->grow) trees[key] = {k, t.a[1]["end"].num(), t.a[1]["n"].i(2), t.a[1]["mixed"].yes()}; }
     for (auto& a : save["atms"].a) if (a.a.size() == 2) { int key = a.a[0].i(-1); if (key >= 0 && key < WW*WH && map[key] == ATM) atms[key] = a.a[1].num(); }
     for (int key = 0; key < WW*WH; key++) if (map[key] == ATM && !atms.count(key)) atms[key] = env.now()+ATM_CD;
+    for (auto& g : save["gates"].a) if (g.a.size() == 2) { int key = g.a[0].i(-1); if (key >= 0 && key < WW*WH && map[key] == ENTRANCE) gates[key] = {clean(g.a[1]["label"].s, 24), doorId(g.a[1]["id"].s), target(g.a[1]["to"].s), g.a[1]["open"].yes()}; }
+    for (auto& g : save["tunes"].a) if (g.a.size() == 2) { int key = g.a[0].i(-1), n = g.a[1].i(); if (key >= 0 && key < WW*WH && map[key] == MUSICBOX && n > 0 && n <= NTUNES) tunes[key] = {n, env.now()}; }
     for (auto& d : save["drops"].a) { int it = d["item"].t == J::Str ? GEM : d["item"].i(); if (it != GEM && !isItem(it)) continue; Drop q{d["id"].i(), it, d["n"].i(1), d["x"].num(), d["y"].num(), d["from"].num(), d["born"].num()}; drops[q.id] = q; nextDrop = std::max(nextDrop, q.id+1); }
   }
   J save() const {
-    J o = J::obj({{"map", pack(map)}, {"bg", pack(bg)}, {"owner", ownerToken.empty() ? J() : J::obj({{"token", ownerToken}, {"name", ownerName}})}}), t = J::arr(), a = J::arr(), d = J::arr();
+    J o = J::obj({{"map", pack(map)}, {"bg", pack(bg)}, {"owner", ownerJ()}}), t = J::arr(), a = J::arr(), d = J::arr();
     for (auto& [k, v] : trees) t.push(J::list({k, J::obj({{"k", v.k}, {"end", v.end}, {"n", v.n}, {"mixed", v.mixed}})}));
     for (auto& [k, v] : atms) a.push(J::list({k, v}));
     for (auto& [k, v] : drops) d.push(dropJ(v));
+    J g = J::arr(), u = J::arr(); for (auto& [k, v] : gates) g.push(J::list({k, J::obj({{"label",v.label}, {"id",v.id}, {"to",v.to}, {"open",v.open}})})); for (auto& [k, v] : tunes) u.push(J::list({k, v.n})); o.set("gates", g); o.set("tunes", u);
     o.set("trees", t); o.set("atms", a); o.set("drops", d); return o;
   }
+  J ownerJ() const { if (ownerToken.empty()) return J(); J l = J::arr(); for (auto& f : access) l.push(J::obj({{"token",f.token}, {"name",f.name}})); return J::obj({{"token", ownerToken}, {"name", ownerName}, {"access", l}}); }
   void generate() {
     bg.assign(WW*WH, 0); std::fill(bg.begin()+GY*WW, bg.end(), CAVE); map.assign(WW*WH, 0);
     for (int y = GY; y < WH; y++) for (int x = 0; x < WW; x++) { double deep = double(y-GY)/(WH-GY), q = env.rand();
@@ -130,18 +157,21 @@ class World {
   }
   int at(int i, int j) const { return i<0||i>=WW||j>=WH ? BEDROCK : j<0 ? 0 : map[j*WW+i]; }
 
-  void join(int id, const std::string& token, const std::string& flag, const std::string& nm) {
+  void join(int id, const std::string& token, const std::string& flag, const std::string& nm, const std::string& door = "") {
     if (players.count(id)) return;
     auto& prof = profiles[token]; if (!prof) prof = std::make_shared<Profile>(); prof->seen = env.now();
-    Player p{id, token, nm, flag == "az" ? "az" : "tr", prof, SPAWN*T+16.0, GY*T*1.0}; p.s = J::list({p.x, p.y, 0, 0, 0, 1, "", 0, 0});
+    Player p{id, token, nm, flag == "az" ? "az" : "tr", prof, SPAWN*T+16.0, GY*T*1.0}; int via = door.empty() ? -1 : findGate(door, token); if (via >= 0) { p.x = via%WW*T+16; p.y = via/WW*T+T; } p.s = J::list({p.x, p.y, 0, 0, 0, 1, "", 0, 0});
     cast(J::obj({{"t","join"}, {"p", pub(p)}}));
-    J m = J::obj({{"t","welcome"}, {"id",id}, {"token",token}, {"name",nm}, {"world",name}, {"mine", !ownerToken.empty() && ownerToken == token}}), tr = J::arr(), am = J::arr(), dr = J::arr(), pl = J::arr(), a = J::arr(), b = J::arr();
-    if (!ownerToken.empty()) m.set("owner", ownerName);
+    J m = J::obj({{"t","welcome"}, {"id",id}, {"token",token}, {"name",nm}, {"world",name}, {"mine", !ownerToken.empty() && ownerToken == token}, {"can", mayBuild(token)}}), tr = J::arr(), am = J::arr(), dr = J::arr(), pl = J::arr(), a = J::arr(), b = J::arr();
+    if (!ownerToken.empty()) m.set("owner", ownerName); if (via >= 0) m.set("at", J::list({p.x, p.y}));
+    J gs = J::arr(), ts = J::arr(), ss = J::arr(); for (auto& g : gates) gs.push(gateMsg(g.first)); for (auto& u : tunes) ts.push(tuneMsg(u.first)); for (auto& q : spins) ss.push(J::obj({{"key",q.first}, {"n",q.second.n}})); m.set("gates", gs); m.set("tunes", ts); m.set("spins", ss);
     for (int k : map) a.push(k); for (int k : bg) b.push(k); for (auto& t : trees) tr.push(treeMsg(t.first)); for (auto& q : atms) am.push(atmMsg(q.first)); for (auto& d : drops) dr.push(dropJ(d.second)); for (auto& q : players) pl.push(pub(q.second));
     m.set("map", a); m.set("bg", b); m.set("trees", tr); m.set("atms", am); m.set("drops", dr); m.set("players", pl); m.set("inv", bagJ(prof->inv)); m.set("gems", prof->gems); m.set("wear", wornJ(prof->worn));
     players.emplace(id, std::move(p)); env.send(id, m); dirty = true;
+    for (auto& f : access) if (f.token == token) f.name = nm;
+    if (!ownerToken.empty()) { if (ownerToken == token) ownerName = nm; tellFriends(); }
   }
-  void leave(int id) { auto it = players.find(id); if (it == players.end()) return; auto& p = it->second; if (!p.prof->gems && p.prof->inv.empty()) profiles.erase(p.token); players.erase(it); cast(J::obj({{"t","leave"}, {"id",id}})); }
+  void leave(int id) { auto it = players.find(id); if (it == players.end()) return; endTrade(id, it->second.name+" ayrıldı, takas iptal"); asks.erase(id); std::erase_if(asks, [id](auto& a) { return a.second.to == id; }); auto& p = it->second; if (!p.prof->gems && p.prof->inv.empty()) profiles.erase(p.token); players.erase(it); cast(J::obj({{"t","leave"}, {"id",id}})); tellFriends(); }
 
   void handle(int id, const J& m) {
     auto it = players.find(id); if (it == players.end()) return; Player& p = it->second; const std::string& t = m["t"].s; auto& inv = p.prof->inv; const double now = env.now();
@@ -180,14 +210,25 @@ class World {
       if (!m["i"].isInt() || !m["j"].isInt()) return; int i = m["i"].i(), j = m["j"].i(); if (i<0 || i>=WW || j<0 || j>=WH || now < p.cool) return;
       if (std::hypot(i*T+16-p.x, j*T+16-(p.y-15)) > T*3.4) return;
       p.cool = now+150;
-      if (!ownerToken.empty() && ownerToken != p.token) { if (now > p.told) { p.told = now+1500; say(p, "Bu dünya kilitli. Sahibi: "+ownerName); } return; }
+      if (t == "hit" && at(i, j) == ROULETTE) { spin(p, j*WW+i); if (!mayBuild(p.token)) return; }
+      if (!mayBuild(p.token)) { if (now > p.told) { p.told = now+1500; say(p, "Bu dünya kilitli. Sahibi: "+ownerName); } return; }
       if (t == "hit") hit(p, i, j); else use(p, i, j, m["item"].isInt() ? m["item"].i() : 0);
-    }
+    } else if (t == "look" || t == "gate" || t == "tune") fit(p, m);
+    else if (t == "access") friends(p, m);
+    else if (t == "trade") trade(p, m);
   }
+  // Walking into a placed door. Returns where to go when that is another world, "WORLD" or "WORLD:id".
+  std::string go(int id, const J& m) {
+    auto it = players.find(id); if (it == players.end() || !m["i"].isInt() || !m["j"].isInt()) return ""; Player& p = it->second; const int i = m["i"].i(), j = m["j"].i(); if (i < 0 || i >= WW || j < 0 || j >= WH || map[j*WW+i] != ENTRANCE || env.now() < p.cool || std::hypot(i*T+16-p.x, j*T+16-(p.y-15)) > T*1.6) return "";
+    p.cool = env.now()+500; const Gate g = gates[j*WW+i]; if (!g.open && !mayBuild(p.token)) { say(p, "Bu kapı kilitli"); return ""; } if (g.to.empty()) { say(p, "Bu kapı henüz bir yere bağlı değil"); return ""; }
+    const size_t c = g.to.find(':'); const std::string w = c == std::string::npos ? "" : g.to.substr(0, c), d = c == std::string::npos ? g.to : g.to.substr(c+1);
+    if (!w.empty() && w != name) return g.to; const int key = findGate(d, p.token); if (key >= 0 && key != j*WW+i) { p.x = key%WW*T+16; p.y = key/WW*T+T; env.send(id, J::obj({{"t","tp"}, {"x",p.x}, {"y",p.y}})); return ""; }
+    if (w.empty()) say(p, "Bu dünyada \""+d+"\" adlı bir kapı yok"); else if (d.empty()) { p.x = SPAWN*T+16; p.y = GY*T; env.send(id, J::obj({{"t","tp"}, {"x",p.x}, {"y",p.y}})); } else say(p, "Gidilecek kapı bulunamadı"); return ""; }
   // call about 15 times a second
   void tick() {
     const double now = env.now(); J l = J::arr(); for (auto& [id, p] : players) if (p.moved) { l.push(J::list({id, p.s})); p.moved = false; }
     if (!l.a.empty() && players.size() > 1) cast(J::obj({{"t","ps"}, {"l",l}}));
+    for (auto& [key, q] : spins) if (q.end && q.end <= now) { q.end = 0; q.n = pick(37); auto by = players.find(q.by); const std::string nm = by == players.end() ? "Biri" : by->second.name; cast(J::obj({{"t","spun"}, {"key",key}, {"n",q.n}, {"s",nm+" çarkı çevirdi: "+std::to_string(q.n)+(q.n ? redPocket(q.n) ? " kırmızı" : " siyah" : " yeşil")}})); }
     for (auto& [id, p] : players) { bool got = false;
       for (auto it = drops.begin(); it != drops.end();) { Drop& d = it->second;
         if (now-d.born < 350 || std::fabs(d.x-p.x) > 20 || std::fabs(d.y-(p.y-12)) > 24) { ++it; continue; }
@@ -204,6 +245,64 @@ class World {
   static J dropJ(const Drop& d) { return J::obj({{"id",d.id}, {"x",d.x}, {"y",d.y}, {"item", d.item == GEM ? J("gem") : J(d.item)}, {"n",d.n}, {"from",d.from}, {"born",d.born}}); }
   static int count(const Player& p, int k) { auto it = p.prof->inv.find(k); return it == p.prof->inv.end() ? 0 : it->second; }
   static void take(Player& p, int k, int n) { if ((p.prof->inv[k] -= n) <= 0) p.prof->inv.erase(k); }
+  bool mayBuild(const std::string& token) const { if (ownerToken.empty() || ownerToken == token) return true; for (auto& f : access) if (f.token == token) return true; return false; }
+  // only names and list numbers go out, never tokens
+  J ownerMsg(const Player& p) { J m = J::obj({{"t","owner"}}); if (ownerToken.empty()) return m; const bool mine = ownerToken == p.token; m.set("name", ownerName); m.set("mine", mine); m.set("can", mayBuild(p.token)); if (mine) m.set("list", friendsJ()); return m; }
+  J friendsJ() { J l = J::arr(); for (auto& f : access) { int on = 0; for (auto& [id, q] : players) if (q.token == f.token) on = id; l.push(J::obj({{"n",f.n}, {"name",f.name}, {"id",on}})); } return l; }
+  void tellOwner() { for (auto& q : players) env.send(q.first, ownerMsg(q.second)); }
+  void tellFriends() { if (!ownerToken.empty()) for (auto& q : players) if (q.second.token == ownerToken) env.send(q.first, ownerMsg(q.second)); }
+  void friends(Player& p, const J& m) {
+    if (ownerToken.empty() || ownerToken != p.token) return say(p, "Bunu sadece kilidin sahibi yapabilir");
+    if (m["id"].isInt()) { auto it = players.find(m["id"].i()); if (it == players.end() || it->first == p.id) return; Player& q = it->second;
+      if (mayBuild(q.token)) return say(p, q.name+" zaten kilitte"); if (int(access.size()) >= FRIENDS) return say(p, "Kilide en çok "+std::to_string(FRIENDS)+" kişi eklenir");
+      access.push_back({nextFriend++, q.token, q.name}); say(p, q.name+" kilide eklendi"); say(q, p.name+" seni kilide ekledi, artık blok koyup kırabilirsin");
+    } else if (m["n"].isInt()) { auto f = std::find_if(access.begin(), access.end(), [&](auto& e) { return e.n == m["n"].i(); }); if (f == access.end()) return; const Friend gone = *f; access.erase(f); say(p, gone.name+" kilitten çıkarıldı"); for (auto& [id, q] : players) if (q.token == gone.token) say(q, p.name+" seni kilitten çıkardı");
+    } else return;
+    dirty = touched = true; tellOwner(); }
+  Trade* tradeOf(int id) { for (auto& t : trades) if (t.who[0] == id || t.who[1] == id) return &t; return nullptr; }
+  void showTrade(const Trade& t) { for (int s : {0, 1}) { auto side = [&](int k) { return J::obj({{"items",bagJ(t.items[k])}, {"ok",t.ok[k]}}); }; env.send(t.who[s], J::obj({{"t","trade"}, {"s",t.stage}, {"v",t.v}, {"id",t.who[1-s]}, {"name",players.at(t.who[1-s]).name}, {"me",side(s)}, {"you",side(1-s)}})); } }
+  void endTrade(int id, const std::string& why) { for (size_t i = 0; i < trades.size(); i++) if (trades[i].who[0] == id || trades[i].who[1] == id) { const Trade t = trades[i]; trades.erase(trades.begin()+i); for (int w : t.who) { env.send(w, J::obj({{"t","trade"}, {"s",0}})); say(players.at(w), why); } return; } }
+  void trade(Player& p, const J& m) {
+    const std::string& a = m["a"].s; const double now = env.now(); Trade* t = tradeOf(p.id);
+    if (a == "ask" || a == "no") { if (!m["id"].isInt()) return; auto it = players.find(m["id"].i()); if (it == players.end() || it->first == p.id) return; Player& q = it->second; auto back = asks.find(q.id); const bool asked = back != asks.end() && back->second.to == p.id && now-back->second.at < ASK_MS;
+      if (a == "no") { if (asked) { asks.erase(back); say(q, p.name+" takası kabul etmedi"); } return; }
+      if (t) return say(p, "Zaten takas yapıyorsun"); if (tradeOf(q.id)) return say(p, q.name+" şu an başkasıyla takasta");
+      if (asked) { asks.erase(back); asks.erase(p.id); Trade n; n.who[0] = q.id; n.who[1] = p.id; trades.push_back(n); return showTrade(trades.back()); }
+      auto mine = asks.find(p.id); if (mine != asks.end() && now-mine->second.at < 3000) return say(p, "Biraz bekle");
+      asks[p.id] = {q.id, now}; say(p, q.name+" için takas isteği gönderildi"); return env.send(q.id, J::obj({{"t","trade"}, {"s","ask"}, {"id",p.id}, {"name",p.name}})); }
+    if (!t) return; const int me = t->who[1] == p.id; auto& mine = t->items[me];
+    if (a == "cancel") return endTrade(p.id, p.name+" takası iptal etti");
+    if (a == "offer") { if (!m["n"].isInt()) return; const int n = m["n"].i(); const int k = m["item"].i(); if (!m["item"].isInt() || !isItem(k) || n < 0 || n > count(p, k)) return; auto had = mine.find(k); if (n == (had == mine.end() ? 0 : had->second)) return; if (!n) mine.erase(k); else { if (had == mine.end() && int(mine.size()) >= TRADE_SLOTS) return say(p, "En çok "+std::to_string(TRADE_SLOTS)+" çeşit eşya koyabilirsin"); mine[k] = n; }
+      t->stage = 1; t->v++; t->ok[0] = t->ok[1] = false; return showTrade(*t); }
+    if (a == "back") { if (t->stage == 1 && !t->ok[me]) return; t->stage = 1; t->v++; t->ok[0] = t->ok[1] = false; return showTrade(*t); }
+    if (a != "ok" || m["v"].i() != t->v) return;   // agreed to something that has changed since
+    t->ok[me] = true; if (!t->ok[0] || !t->ok[1]) return showTrade(*t);
+    if (t->stage == 1) { if (t->items[0].empty() && t->items[1].empty()) { t->ok[0] = t->ok[1] = false; t->v++; say(p, "Önce ortaya bir şey koyun"); return showTrade(*t); } t->stage = 2; t->v++; t->ok[0] = t->ok[1] = false; return showTrade(*t); }
+    swap(*t); }
+  // check both sides completely, then move everything at once
+  void swap(const Trade& tr) {
+    const Trade t = tr; Player* q[2] = {&players.at(t.who[0]), &players.at(t.who[1])};
+    for (int s : {0, 1}) { Player &from = *q[s], &to = *q[1-s];
+      for (auto [k, n] : t.items[s]) { if (count(from, k) < n) return endTrade(from.id, from.name+" için "+(isSeed(k) ? item(k-SEED)->name : item(k)->name)+" eksik, takas iptal"); auto back = t.items[1-s].find(k); if (count(to, k)-(back == t.items[1-s].end() ? 0 : back->second)+n > MAX) return endTrade(from.id, to.name+" için envanterde yer yok, takas iptal"); } }
+    for (int s : {0, 1}) for (auto [k, n] : t.items[s]) take(*q[s], k, n);
+    for (int s : {0, 1}) for (auto [k, n] : t.items[s]) q[1-s]->prof->inv[k] += n;
+    dirty = true; for (int s : {0, 1}) bag(*q[s]); endTrade(t.who[0], "Takas tamamlandı!"); }
+  static std::string doorId(const std::string& s) { std::string o; for (char c : s) { if (c >= 'a' && c <= 'z') c -= 32; if ((c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')) o += c; } return o.substr(0, 16); }
+  static std::string target(const std::string& s) { const size_t c = s.find(':'); if (c == std::string::npos) return doorId(s); const std::string w = doorId(s.substr(0, c)), d = doorId(s.substr(c+1)); return w.empty() ? d : w+":"+d; }
+  int findGate(const std::string& id, const std::string& token) const { if (!id.empty()) for (auto& [k, g] : gates) if (g.id == id && (g.open || mayBuild(token))) return k; return -1; }
+ public:
+  J gateMsg(int key) { auto g = gates.find(key); J m = J::obj({{"t","gate"}, {"key",key}}); if (g != gates.end()) { m.set("label", g->second.label); m.set("open", g->second.open); m.set("on", !g->second.to.empty()); } return m; }
+  J tuneMsg(int key) { auto u = tunes.find(key); return J::obj({{"t","tune"}, {"key",key}, {"n",u == tunes.end() ? 0 : u->second.n}, {"ms",u == tunes.end() ? 0. : env.now()-u->second.at}}); }
+ private:
+  void spin(Player& p, int key) { Spin& q = spins[key]; if (q.end) return; q.end = env.now()+SPIN_MS; q.by = p.id; cast(J::obj({{"t","spin"}, {"key",key}})); }
+  // settings of doors and music boxes; "look" asks for the current ones
+  void fit(Player& p, const J& m) {
+    if (!m["i"].isInt() || !m["j"].isInt()) return; const int i = m["i"].i(), j = m["j"].i(); if (i < 0 || i >= WW || j < 0 || j >= WH) return; const int key = j*WW+i, k = map[key]; if (k != ENTRANCE && k != MUSICBOX) return;
+    if (!mayBuild(p.token)) return say(p, "Bunu sadece kilitte olanlar değiştirebilir");
+    if (m["t"].s == "look") { J o = J::obj({{"t","fit"}, {"key",key}, {"k",k}}); if (k == ENTRANCE) { const Gate& g = gates[key]; o.set("label", g.label); o.set("id", g.id); o.set("to", g.to); o.set("open", g.open); } else o.set("n", tunes.count(key) ? tunes[key].n : 0); return env.send(p.id, o); }
+    if (m["t"].s == "gate" && k == ENTRANCE) { gates[key] = {clean(m["label"].s, 24), doorId(m["id"].s), target(m["to"].s), m["open"].yes()}; cast(gateMsg(key)); }
+    else if (m["t"].s == "tune" && k == MUSICBOX && m["n"].isInt()) { const int n = m["n"].i(); if (n < 0 || n > NTUNES) return; if (n) tunes[key] = {n, env.now()}; else tunes.erase(key); cast(tuneMsg(key)); }
+    else return; dirty = touched = true; }
   int pick(int n) { return std::min(n-1, int(env.rand()*n)); }
   void cast(const J& m) { for (auto& p : players) env.send(p.first, m); }
   void say(const Player& p, const std::string& s) { env.send(p.id, J::obj({{"t","msg"}, {"s",s}})); }
@@ -212,7 +311,7 @@ class World {
   static J pub(const Player& p) { return J::obj({{"id",p.id}, {"name",p.name}, {"flag",p.flag}, {"s",p.s}, {"wear",wornJ(p.prof->worn)}}); }
   void wear(const Player& p) { dirty = true; cast(J::obj({{"t","wear"}, {"id",p.id}, {"wear",wornJ(p.prof->worn)}})); }
   void bag(Player& p) { auto& w = p.prof->worn; bool off = false; for (auto it = w.begin(); it != w.end();) if (!p.prof->inv.count(it->second)) { it = w.erase(it); off = true; } else ++it; if (off) wear(p); dirty = true; env.send(p.id, J::obj({{"t","inv"}, {"inv",bagJ(p.prof->inv)}, {"gems",p.prof->gems}})); }
-  int rest(int i, int j) { while (j < WH-1 && !solid(at(i, j+1))) j++; return (j+1)*T-7; }
+  int rest(int i, int j) { while (j < WH-1 && !solid(at(i, j+1)) && !isPlatform(at(i, j+1))) j++; return (j+1)*T-7; }
   void drop(int i, int j, int it, int n, double x = -1) {
     touched = true; Drop d{nextDrop++, it, n, x >= 0 ? x : i*T+16+std::round(env.rand()*18-9), double(rest(i, j)), j*T+16.0, env.now()}; drops[d.id] = d; cast(J::obj({{"t","drop"}, {"d",dropJ(d)}}));
     if (drops.size() > 500) { int old = drops.begin()->first; drops.erase(old); cast(J::obj({{"t","take"}, {"d",old}})); }
@@ -223,6 +322,7 @@ class World {
     const int key = j*WW+i; const double now = env.now(); auto tr = trees.find(key); const bool tree = tr != trees.end(), wall = !tree && !map[key]; const int k = tree ? tr->second.k : map[key] ? map[key] : bg[key]; if (!k) return; const Item& I = *item(k);
     if (!tree && !I.grow && !I.lock && k != ATM && !isDecorBlock(k)) { if (k == BEDROCK) say(p, "Ana kaya kırılamaz"); return; }
     if (!tree && !wall && trees.count(key-WW)) return say(p, "Önce üstündeki ağacı kaldır");
+    if (!tree && !wall && I.lock && !ownerToken.empty() && ownerToken != p.token) return say(p, "Kilidi sadece sahibi kaldırabilir");
     if (tree && tr->second.end <= now) { int n = tr->second.n; trees.erase(tr); cast(J::obj({{"t","tree"}, {"key",key}, {"k",0}, {"by",p.id}, {"harvest",k}})); drop(i, j, k, n); if (env.rand() < .3) drop(i, j, SEED+k, 1); gems(i, j, I.gem+5, .9); dirty = true; return; }
     if (!tree && !wall && k == ATM) {
       auto atIt = atms.find(key); if (atIt == atms.end()) atIt = atms.emplace(key, now+ATM_CD).first;
@@ -232,8 +332,9 @@ class World {
     if (n < hp) { dmg[key] = {n, now}; return cast(J::obj({{"t","dmg"}, {"key",key}, {"n",n}, {"hp",hp}, {"k",k}, {"by",p.id}})); }
     dmg.erase(key); dirty = touched = true;
     if (tree) { trees.erase(tr); cast(J::obj({{"t","tree"}, {"key",key}, {"k",0}, {"harvest",k}})); if (env.rand() < .5) drop(i, j, SEED+k, 1); return; }
+    if (wall && isDecorBlock(k)) { bg[key] = 0; cast(J::obj({{"t","bg"}, {"key",key}, {"k",0}, {"was",k}, {"by",p.id}})); return drop(i, j, k, 1); }
     if (wall) { bg[key] = 0; cast(J::obj({{"t","bg"}, {"key",key}, {"k",0}, {"was",k}, {"by",p.id}})); if (env.rand() < .2) drop(i, j, SEED+k, 1); if (env.rand() < .2) drop(i, j, k, 1); return gems(i, j, 3, .6); }
-    map[key] = 0; cast(J::obj({{"t","tile"}, {"key",key}, {"k",0}, {"was",k}, {"by",p.id}})); resettle(i);
+    map[key] = 0; gates.erase(key); tunes.erase(key); spins.erase(key); cast(J::obj({{"t","tile"}, {"key",key}, {"k",0}, {"was",k}, {"by",p.id}})); resettle(i);
     if (k == ATM) { atms.erase(key); cast(atmMsg(key)); return drop(i, j, k, 1); }
     if (k == XMAS_BLOCK) {
       if (env.rand() < .03) {
@@ -247,7 +348,7 @@ class World {
       return;
     }
     if (isDecorBlock(k)) return drop(i, j, k, 1);
-    if (I.lock) { ownerToken.clear(); ownerName.clear(); cast(J::obj({{"t","owner"}})); return drop(i, j, k, 1); }
+    if (I.lock) { ownerToken.clear(); ownerName.clear(); access.clear(); tellOwner(); return drop(i, j, k, 1); }
     if (env.rand() < .27) drop(i, j, SEED+k, 1);
     if (env.rand() < .25) drop(i, j, k, 1);
     if (k == SUGARCANE || k == CHANDELIER) { if (env.rand() < .95) drop(i, j, GEM, std::max(1, I.gem/2)+pick(std::max(1, I.gem/2))); }
@@ -265,12 +366,11 @@ class World {
     const Item& I = *item(it); if (map[key] || tr != trees.end() || (I.bg && bg[key])) return;
     if (I.lock && name == "START") return say(p, "START herkese açık, kilitlenemez. Kendi dünyanı aç!");
     if (I.lock && !ownerToken.empty()) return say(p, "Bu dünyanın zaten bir kilidi var");
-    bool held = false; for (auto [a, b] : {std::pair{1,0},{-1,0},{0,1},{0,-1}}) { int x = i+a, y = j+b; if (at(x, y) || (x>=0 && x<WW && y>=0 && y<WH && bg[y*WW+x])) held = true; } if (!held) return;
     if (I.bg) { bg[key] = it; touched = true; dmg.erase(key); cast(J::obj({{"t","bg"}, {"key",key}, {"k",it}})); return spend(); }
-    for (auto& [id, q] : players) if (i*T < q.x+9 && i*T+T > q.x-9 && j*T < q.y-.5 && j*T+T > q.y-29) return;
-    map[key] = it; dmg.erase(key); touched = true; cast(J::obj({{"t","tile"}, {"key",key}, {"k",it}})); spend();
+    if (solid(it)) for (auto& [id, q] : players) if (i*T < q.x+9 && i*T+T > q.x-9 && j*T < q.y-.5 && j*T+T > q.y-29) return;
+    map[key] = it; dmg.erase(key); touched = true; cast(J::obj({{"t","tile"}, {"key",key}, {"k",it}})); spend(); if (isPlatform(it)) resettle(i); if (it == ENTRANCE) gates[key] = {};
     if (it == ATM) { atms[key] = now+ATM_CD; cast(atmMsg(key)); }
-    if (I.lock) { ownerToken = p.token; ownerName = p.name; for (auto& q : players) env.send(q.first, J::obj({{"t","owner"}, {"name",p.name}, {"mine",q.first == p.id}})); }
+    if (I.lock) { ownerToken = p.token; ownerName = p.name; access.clear(); tellOwner(); }
   }
 };
 
@@ -278,32 +378,45 @@ class World {
 class Hub {
  public:
   struct Conn { std::string token, name, flag; World* world = nullptr; };
-  Env env; Profiles profiles; std::map<std::string, std::unique_ptr<World>> worlds; std::map<int, Conn> conns; bool changed = false;
+  Env env; Profiles profiles; std::map<std::string, std::unique_ptr<World>> worlds; std::map<int, Conn> conns; bool changed = false; int adGems = 0; std::map<std::string, double> paid;   // adGems > 0: watching a video pays; paid = transactions already counted
   Hub(Env e, const J& save = J()) : env(std::move(e)) {
     for (auto& [t, v] : save["profiles"].o) { auto p = std::make_shared<Profile>(); p->gems = v["gems"].i(); p->seen = v["seen"].num(); for (auto& [k, n] : v["inv"].o) { int id = atoi(k.c_str()); if (isItem(id) && n.i() > 0) p->inv[id] = std::min(MAX, n.i()); } for (auto& [k, n] : v["worn"].o) if (n.i() > GEAR && isItem(n.i()) && k == item(n.i())->wear) p->worn[k] = n.i(); profiles[t] = p; }
+    for (auto& [t, v] : save["paid"].o) paid[t] = v.num();
     if (save["worlds"]) for (auto& [n, w] : save["worlds"].o) worlds[n] = std::make_unique<World>(env, profiles, n, w); else if (save["map"]) worlds["START"] = std::make_unique<World>(env, profiles, "START", save);
   }
   Hub(const Hub&) = delete;
   bool dirty() const { if (changed) return true; for (auto& w : worlds) if (w.second->dirty) return true; return false; }
   void saved() { changed = false; for (auto& w : worlds) w.second->dirty = false; }
-  J save() const { J p = J::obj(), w = J::obj(); for (auto& [t, v] : profiles) p.o.push_back({t, J::obj({{"inv",bagJ(v->inv)}, {"gems",v->gems}, {"seen",v->seen}, {"worn",wornJ(v->worn)}})}); for (auto& [n, v] : worlds) if (v->touched) w.o.push_back({n, v->save()}); return J::obj({{"profiles",p}, {"worlds",w}}); }
+  J save() const { J p = J::obj(), w = J::obj(); for (auto& [t, v] : profiles) p.o.push_back({t, J::obj({{"inv",bagJ(v->inv)}, {"gems",v->gems}, {"seen",v->seen}, {"worn",wornJ(v->worn)}})}); for (auto& [n, v] : worlds) if (v->touched) w.o.push_back({n, v->save()}); J d = J::obj(); for (auto& [t, v] : paid) d.o.push_back({t, v}); return J::obj({{"profiles",p}, {"worlds",w}, {"paid",d}}); }
+  // the name the ad network knows a player by; the token itself must never leave the game
+  static std::string adId(const std::string& token) { return sha::hex(sha::raw("ad:"+token)).substr(0, 32); }
+  bool reward(const std::string& id, const std::string& tx) {
+    if (adGems <= 0 || tx.empty() || tx.size() > 128 || paid.count(tx)) return false;
+    for (auto& [t, p] : profiles) if (adId(t) == id) { const double now = env.now(); std::erase_if(paid, [&](auto& q) { return now-q.second > 30*864e5; }); paid[tx] = now; p->gems += adGems; changed = true;
+      for (auto& [n, c] : conns) if (c.token == t) env.send(n, J::obj({{"t","adpaid"}, {"n",adGems}, {"gems",p->gems}})); return true; }
+    return false; }
   void leave(int id) { out(id); conns.erase(id); }
   void tick() { for (auto& w : worlds) if (!w.second->players.empty()) w.second->tick(); }
   void handle(int id, const J& m) {
     const std::string& t = m["t"].s; auto it = conns.find(id);
-    if (t == "hi") { if (it != conns.end()) return; std::string token = m["token"].s; std::set<std::string> names; bool taken = false; for (auto& c : conns) { names.insert(c.second.name); taken |= c.second.token == token; }
+    if (t == "hi") { if (it != conns.end()) return; std::string token = m["token"].s;
+      // the same game coming back (dropped line, or restarted for an update) replaces its old connection
+      if (m["back"].yes() && goodToken(token)) for (auto& c : conns) if (c.second.token == token) { const int gone = c.first; leave(gone); break; }
+      std::set<std::string> names; bool taken = false; for (auto& c : conns) { names.insert(c.second.name); taken |= c.second.token == token; }
       if (taken || !goodToken(token)) token = newToken(); std::string name = "Guest"; for (int n = 2; names.count(name); n++) name = "Guest"+std::to_string(n);
-      conns[id] = {token, name, m["flag"].s}; env.send(id, J::obj({{"t","hello"}, {"token",token}, {"name",name}})); env.send(id, catalogJ()); return lobby(id); }
+      conns[id] = {token, name, m["flag"].s}; env.send(id, J::obj({{"t","hello"}, {"token",token}, {"name",name}})); env.send(id, catalogJ()); if (adGems > 0) env.send(id, J::obj({{"t","ad"}, {"id",adId(token)}, {"n",adGems}})); return lobby(id); }
     if (it == conns.end()) return; Conn& c = it->second;
-    if (t == "enter") { std::string n = m["w"].s; bool ok = !n.empty() && n.size() <= 16; for (char& q : n) { if (q >= 'a' && q <= 'z') q -= 32; if (!((q >= 'A' && q <= 'Z') || (q >= '0' && q <= '9'))) ok = false; }
-      if (!ok) return env.send(id, J::obj({{"t","msg"}, {"s","Dünya adı harf ve rakamdan oluşmalı"}}));
-      if (!worlds.count(n) && worlds.size() >= 200) return env.send(id, J::obj({{"t","msg"}, {"s","Sunucuda yeni dünya için yer yok"}}));
-      out(id); auto& w = worlds[n]; if (!w) w = std::make_unique<World>(env, profiles, n); c.world = w.get(); return w->join(id, c.token, c.flag, c.name); }
+    if (t == "enter") return enter(id, m["w"].s, "");
+    if (t == "go") { if (!c.world) return; const std::string to = c.world->go(id, m); if (to.empty()) return; const size_t q = to.find(':'); return enter(id, to.substr(0, q), to.substr(q+1)); }
     if (t == "exit" || t == "lobby") { if (t == "exit") out(id); return lobby(id); }
     if (t == "flag") c.flag = m["flag"].s;
     if (c.world) c.world->handle(id, m);
   }
  private:
+  void enter(int id, std::string n, const std::string& door) { Conn& c = conns.at(id); bool ok = !n.empty() && n.size() <= 16; for (char& q : n) { if (q >= 'a' && q <= 'z') q -= 32; if (!((q >= 'A' && q <= 'Z') || (q >= '0' && q <= '9'))) ok = false; }
+      if (!ok) return env.send(id, J::obj({{"t","msg"}, {"s","Dünya adı harf ve rakamdan oluşmalı"}}));
+      if (!worlds.count(n) && worlds.size() >= 200) return env.send(id, J::obj({{"t","msg"}, {"s","Sunucuda yeni dünya için yer yok"}}));
+      out(id); auto& w = worlds[n]; if (!w) w = std::make_unique<World>(env, profiles, n); c.world = w.get(); return w->join(id, c.token, c.flag, c.name, door); }
   void out(int id) { auto it = conns.find(id); if (it == conns.end() || !it->second.world) return; World* w = it->second.world; it->second.world = nullptr; w->leave(id); changed |= w->dirty; if (w->players.empty() && !w->touched) worlds.erase(w->name); }
   void lobby(int id) { std::vector<World*> l; for (auto& w : worlds) if (!w.second->players.empty() || w.first == "START") l.push_back(w.second.get()); std::stable_sort(l.begin(), l.end(), [](World* a, World* b) { return a->players.size() > b->players.size(); });
     J a = J::arr(); bool start = false; for (auto* w : l) { if (a.a.size() >= 12) break; J e = J::obj({{"n",w->name}, {"c",int(w->players.size())}}); if (!w->ownerToken.empty()) e.set("o", w->ownerName); a.push(e); start |= w->name == "START"; } if (!start) a.push(J::obj({{"n","START"}, {"c",0}})); env.send(id, J::obj({{"t","lobby"}, {"l",a}})); }

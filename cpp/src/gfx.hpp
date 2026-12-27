@@ -23,6 +23,7 @@ struct Gfx {
   void fill(int x, int y, int w, int h, unsigned c, int a = 255) { col(c, a); R q{x,y,w,h}; SDL_RenderFillRect(r, &q); }
   void draw(const R& s, int x, int y, int w, int h) { if (!s.w) return; R d{x,y,w,h}; SDL_RenderCopy(r, atlas, &s, &d); }
   void draw(const std::string& n, int x, int y, int k) { const R& s = get(n); draw(s, x, y, s.w*k, s.h*k); }
+  void flip(const R& s, int x, int y) { R d{x,y,s.w,s.h}; SDL_RenderCopyEx(r, atlas, &s, &d, 0, nullptr, SDL_FLIP_HORIZONTAL); }
   void alpha(int a) { SDL_SetTextureAlphaMod(atlas, a); } void tint(int v) { SDL_SetTextureColorMod(atlas, v, v, v); }
   // 12x12 skins with 4 px borders
   void panel(const char* skin, const R& d) { const R s = get(std::string("skin_")+skin); int b = 4*P, X[] = {d.x, d.x+b, d.x+d.w-b, d.x+d.w}, Y[] = {d.y, d.y+b, d.y+d.h-b, d.y+d.h}; for (int j = 0; j < 3; j++) for (int i = 0; i < 3; i++) draw(R{s.x+i*4, s.y+j*4, 4, 4}, X[i], Y[j], X[i+1]-X[i], Y[j+1]-Y[j]); }
@@ -60,11 +61,27 @@ class Sound {
     for (auto& v : s.vs) for (int i = 0; i < n && v.t < v.at+v.d; i++, v.t += 1/s.rate) { double t = v.t-v.at; if (t < 0) continue; double k = t/v.d, g = v.v*std::pow(.0001/v.v, k), x;
       if (v.type == 3) { s.seed = s.seed*1664525+1013904223; double w = (s.seed>>8)/8388608.-1; v.lp += (w-v.lp)*std::min(1., 6.283*v.f/s.rate); x = v.lp; } else { v.ph += v.f*std::pow(v.f2/v.f, k)/s.rate; double p = v.ph-std::floor(v.ph); x = v.type == 0 ? (p < .5 ? 1 : -1) : v.type == 1 ? 4*std::fabs(p-.5)-1 : 2*p-1; }
       o[i] += float(x*g); }
+    if (s.song && !s.song->empty()) for (int i = 0; i < n; i++) { s.songV += (s.songTo-s.songV)*.0004; o[i] += (*s.song)[s.songAt]*float(s.songV); if (++s.songAt >= s.song->size()) s.songAt = 0; }
     s.vs.erase(std::remove_if(s.vs.begin(), s.vs.end(), [](const V& v) { return v.t >= v.at+v.d; }), s.vs.end()); }
+  // music boxes: short loops, one step per eighth note. Digits and a-e are steps of the scale, '-' holds, '.' rests.
+  struct Song { double bpm; int root; int scale[7]; int type; const char *lead, *bass; };
+  std::vector<float> loops[8]; const std::vector<float>* song = nullptr; size_t songAt = 0; double songV = 0, songTo = 0; int songN = 0;
+  static const Song& songOf(int n) { static const Song L[] = {
+    {112, 60, {0,2,4,5,7,9,11}, 1, "4-7-9-7-8-7-5-4-3-5-7-5-4---2-4-5-7-9-b-a-9-7-5-4-3-2-1-0---....", "0---4---5---4---3---0---4---4---5---2---3---4---3---4---0---0---"},
+    { 84, 57, {0,2,3,5,7,8,10}, 1, "7..9..b.c..b..9.a..9..7.8--.7--.5..7..9.b..9..7.8..6..4.7---....", "0-------5-------3-------4-------5-------3-------4-------0-------"},
+    {126, 55, {0,2,3,5,7,9,10}, 0, "7.7a9.7.b.a9..7.5.5877..4.45..7.7.7a9.7.b.a9..c.b.9.8.6.7---7...", "0.4.6.4.0.4.6.4.3.7.9.7.0.4.6.4.0.4.6.4.0.4.6.4.4.8.3.7.0.4.0..."},
+    {138, 62, {0,2,3,5,7,9,10}, 0, "7-879-7-5-4-2-4-5-567-5-4---2---7-879-7-b-a-9-7-8-6-7-4-7---7---", "0-4-0-4-6-3-6-3-3-7-3-7-4-8-4-8-0-4-0-4-5-9-5-9-6-3-4-8-0-4-0---"},
+    { 72, 60, {0,2,4,5,7,9,11}, 1, "4---7-9-8-----5-3---5-7-6-------2---5-7-9---8-7-4---3-2-0-------", "0-------4-------3-------4-------1-------5-------3---4---0-------"},
+    {150, 57, {0,2,3,5,7,8,10}, 0, "0-2-4-4-4-567-7-7-878-8-9-a99-7-5-467---7-878-8-9-a99-7-5-467---", "0---4---0---4---3---7---5---4---0---4---3---7---5---4---0---4---"}}; return L[n-1]; }
+  void bake(int n) { auto& o = loops[n]; if (!o.empty()) return; const Song& q = songOf(n); const int step = int(rate*30/q.bpm), N = 64; o.assign(size_t(step)*N, 0);
+    auto part = [&](const char* s, int down, int type, double v) { for (int i = 0; i < N; i++) { const char c = s[i]; if (c == '-' || c == '.') continue; int len = 1; while (i+len < N && s[i+len] == '-') len++; const int deg = c <= '9' ? c-'0' : c-'a'+10, note = q.root-down+q.scale[deg%7]+12*(deg/7); const double f = 440*std::pow(2, (note-69)/12.); const size_t a = size_t(i)*step, m = size_t(len)*step; for (size_t k = 0; k < m; k++) { const double t = k/rate, p = f*t-std::floor(f*t), e = std::min(1., t*180)*std::min(1., (m-k)/rate*60)*std::exp(-t*2.2); o[a+k] += float(v*e*(type ? 4*std::fabs(p-.5)-1 : p < .3 ? .55 : -.55)); } } };
+    part(q.lead, 0, q.type, .5); part(q.bass, 24, 1, .6); }
   void tone(double f, double f2, double d, double v, int type = 0, double at = 0) { vs.push_back({type, f, f2, d, v, at}); } void hiss(double f, double d, double v) { vs.push_back({3, f, f, d, v, 0}); }
  public:
   bool mute = false;
   void open() { SDL_AudioSpec w{}, h{}; w.freq = 48000; w.format = AUDIO_F32SYS; w.channels = 1; w.samples = 512; w.callback = cb; w.userdata = this; dev = SDL_OpenAudioDevice(nullptr, 0, &w, &h, SDL_AUDIO_ALLOW_FREQUENCY_CHANGE); if (dev) { rate = h.freq; SDL_PauseAudioDevice(dev, 0); } }
+  // song n (0 = none) that began `pos` seconds ago, at loudness v
+  void music(int n, double pos, double v) { if (!dev) return; if (mute) v = 0; if (n && n != songN) bake(n); SDL_LockAudioDevice(dev); songTo = n ? v : 0; if (n) { auto& l = loops[n]; const size_t at = size_t(std::max(0., pos)*rate)%l.size(); const double off = std::fabs(double(at)-double(songAt)); if (n != songN || std::min(off, l.size()-off) > rate*.25) { song = &l; songAt = at; if (n != songN) songV = 0; songN = n; } } SDL_UnlockAudioDevice(dev); }
   void close() { if (dev) SDL_CloseAudioDevice(dev); dev = 0; }
   void play(const std::string& n, double k = 0) { if (mute || !dev) return; SDL_LockAudioDevice(dev); if (vs.size() < 40) {
     if (n == "jump") tone(230,430,.11,.035); else if (n == "land") hiss(500,.07,.12); else if (n == "swing") hiss(1800,.06,.05); else if (n == "hit") { hiss(1100,.07,.2); tone(150+k*90,80,.07,.1,1); } else if (n == "break") { hiss(2200,.17,.24); tone(210,60,.15,.12,1); }

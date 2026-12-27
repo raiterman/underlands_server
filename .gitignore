@@ -3,3 +3,5 @@ cpp/build/
 data/
 .DS_Store
 *.bak
+dist/
+cpp.zip

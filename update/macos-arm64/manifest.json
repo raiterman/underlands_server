@@ -1,0 +1,41 @@
+{
+ "v": 1,
+ "files": [
+  {
+   "p": "assets/atlas.bmp",
+   "n": 6668410,
+   "h": "d01f0b83f59ca0bad55094e2e567b4c634e75da6e2a49bdd82255f89c7f76602",
+   "x": false
+  },
+  {
+   "p": "assets/atlas.txt",
+   "n": 39940,
+   "h": "6a54aeccd4131a6d0a01d26f7003994127937dc4e7e41da9b8fe0e0f61c6ab3e",
+   "x": false
+  },
+  {
+   "p": "assets/icon.bmp",
+   "n": 262266,
+   "h": "ad5578ffd59ca1cdc26b9127516815d79a3fd8c37fbdad0233947aa2226c9c17",
+   "x": false
+  },
+  {
+   "p": "lib/libSDL2.dylib",
+   "n": 538688,
+   "h": "5b5b4c1d26cf96bbc8530b08fc628cf31aa1e3e73e506949fd25f35137dae46f",
+   "x": false
+  },
+  {
+   "p": "lib/libSDL3.dylib",
+   "n": 2522400,
+   "h": "868309efb2c2609b677f66b72e6fea2845ed21b8e3b94c89dc9efdc84afa07c2",
+   "x": false
+  },
+  {
+   "p": "underlands",
+   "n": 5924576,
+   "h": "939f75cb2869c820df91b89e7b5ac2de343125dd31eb854fccd6e77d3a2e615f",
+   "x": true
+  }
+ ]
+}

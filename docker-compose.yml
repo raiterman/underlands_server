@@ -15,6 +15,12 @@ services:
       PORT: "8123"
       DATA: "/data/world.json"
       WEB: ""
+      # rewarded video (ayeT-Studios): set these in the stack's environment, never in this file
+      AYET_KEY: "${AYET_KEY:-}"
+      AYET_PLACEMENT: "${AYET_PLACEMENT:-}"
+      AYET_ADSLOT: "${AYET_ADSLOT:-}"
+      AYET_ADSLOT_ID: "${AYET_ADSLOT_ID:-}"
+      AD_GEMS: "${AD_GEMS:-100}"
     volumes:
       - /datastore/underlands/data:/data
     networks:
