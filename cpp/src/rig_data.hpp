@@ -24,23 +24,23 @@ inline const Bone BONES[] = {
 // px: one letter per pixel, 'a' + palette index, '.' = empty
 struct Part { const char* name; int bone, x, y, w, h; bool piv; double px, py; int dir; const char* px_; };
 inline const Part PARTS[] = {
-  {"head", 3, 2, 1, 16, 15, false, 0, 0, 1, "....aaaaaaaa.......acdddddcca.....acdeeeedddca....adeeeeeedddca..acdeeeeeeeddcb..acdeeeddedddcba.adeeedcdeeddca..adeeedcdeeddda.acdeeeeddeeddda.aceedccdeeeedca..aceedddddeddca...acddddddddca....acdeeeddcba......acddddcb........abbbbbb......"},
+  {"head", 3, 2, 1, 16, 15, false, 0, 0, 1, "....aaaaaaaa......aacddddddcaa...acdeeeeeeeedca..adeeeeeeeeeedcaacdeeeeeeeeeedcaacdeeeeeeeeeedcaadeeeeeeeeeeeddaadeeeeeeeeeeeddaacdeceeeeeeeedcaacdeeeeeeeeeedca.acppeeeeeeppca..acddddddddddca...acdeeeeeedca.....acddddddca.......aaaaaaaa...."},
   {"ear", 4, 16, 7, 3, 4, false, 0, 0, 1, "deadbabcaca."},
-  {"eyes_open", 3, 3, 6, 11, 4, false, 0, 0, 1, "aaaaa..aaba.fgfg..fgfg.fffi..fffi.ffc...ffcc"},
-  {"eyes_closed", 3, 3, 6, 11, 3, false, 0, 0, 1, "aaaaa..aaba............aaaa..aaaa"},
+  {"eyes_open", 3, 3, 6, 11, 4, false, 0, 0, 1, ".bbb....bbbffii...ffiiffii...ffiiffcc...ffcc"},
+  {"eyes_closed", 3, 3, 6, 11, 3, false, 0, 0, 1, ".bbb....bbb...........aaaaa..aaaa"},
   {"eyes_hurt", 3, 4, 7, 9, 3, false, 0, 0, 1, "aa.....aa..a...a..aa.....aa"},
-  {"mouth_neutral", 3, 6, 11, 6, 2, false, 0, 0, 1, "....cbbbbbc."},
+  {"mouth_neutral", 3, 6, 11, 6, 2, false, 0, 0, 1, ".......cccc."},
   {"mouth_open", 3, 5, 11, 6, 3, false, 0, 0, 1, ".aaaa.affffa.aaaa."},
-  {"mouth_smile", 3, 5, 11, 6, 2, false, 0, 0, 1, "b....b.bbbb."},
+  {"mouth_smile", 3, 5, 11, 6, 2, false, 0, 0, 1, ".b..b...cc.."},
   {"torso", 2, 5, 14, 11, 11, false, 0, 0, 1, "..ccccccca..ccccccdda.cccccccdddabdddddddedabdeeeeeeedcbdeeeeeeedbbdeeeeeedda.bdeeeeedca.bdedeedcb..bdeeeedca..adddddda.."},
-  {"pelvis", 1, 6, 24, 10, 3, false, 0, 0, 1, "ahhhhhhhhaahihiiiiha.ihaahiih."},
+  {"pelvis", 1, 6, 24, 10, 3, false, 0, 0, 1, "ahhhhhhhhaahhghhghha.ahaaaha.."},
   {"arm_l", 5, 3, 16, 5, 5, false, 0, 0, 1, ".aaa.acddaadddaadda..dd.."},
   {"forearm_l", 6, 3, 19, 4, 4, false, 0, 0, 1, "add.addabdca.ee."},
   {"hand_l", 7, 2, 22, 5, 4, false, 0, 0, 1, "adeeabdedaacdca.aba."},
   {"arm_r", 8, 14, 14, 5, 7, false, 0, 0, 1, ".aa..dedb.deedaddeda.cdea..cda...d."},
   {"forearm_r", 9, 16, 19, 4, 4, false, 0, 0, 1, "cdeabdeabcda.ee."},
   {"hand_r", 10, 15, 22, 6, 4, false, 0, 0, 1, "adeecabcdedaaaddca..aaa."},
-  {"thigh_l", 11, 5, 25, 5, 5, false, 0, 0, 1, "..hh..bhhaachhaadeeb.dd.."},
+  {"thigh_l", 11, 5, 25, 5, 5, false, 0, 0, 1, "..hh..ahhaachhaadeeb.dd.."},
   {"shin_l", 12, 4, 28, 6, 3, false, 0, 0, 1, "...ee.acddca..cdb."},
   {"foot_l", 13, 2, 30, 7, 4, false, 0, 0, 1, ".abbcdbadeeedabdcddcbaaaaaaa"},
   {"thigh_r", 14, 11, 25, 6, 5, false, 0, 0, 1, ".hhh..ahhha.ahhea.aceeda..ddd."},
@@ -54,11 +54,11 @@ inline const Part PARTS[] = {
   {"wing_far", 2, -9, -6, 18, 36, true, 7, 18, -1, "......................................................................................................................................................nnnn.............noooon...........nhhoooon.........nnhhoooon........noooohoooin.......nooooooiiiin.....nhhooooiiiiin......nhhoooiiiiiin.....nooooiiiiiiin....noooooiiiiiiiin..nooooooiiiiiiiin...nhhoooiiiiiiiiin..nhoooooiiiiiiiin..nooooooiiiiiiiin..noooooiiiiiiiiiin.nhhhooooiiiiiiiin..nhhooooiooiiiiin...nooooooooiiiin.....noohoooooiin......nhhhooooonn........nnnohhhn.............nnnn.................................................................................................................."},
 };
 inline const unsigned char PAL[5][17][3] = { // plain, red, blue, jeans, boots
-  {{92,58,16},{116,68,8},{160,96,24},{232,132,40},{252,168,76},{10,6,4},{140,148,152},{148,168,168},{240,252,252},{244,192,32},{255,242,156},{176,116,12},{224,44,76},{90,104,120},{212,228,240},{255,140,152},{152,22,52}},
-  {{74,12,24},{124,20,40},{168,28,52},{216,48,76},{244,84,104},{10,6,4},{140,148,152},{148,168,168},{240,252,252},{244,192,32},{255,242,156},{176,116,12},{224,44,76},{90,104,120},{212,228,240},{255,140,152},{152,22,52}},
-  {{16,28,68},{28,52,116},{36,72,148},{52,100,188},{84,136,220},{10,6,4},{140,148,152},{148,168,168},{240,252,252},{244,192,32},{255,242,156},{176,116,12},{224,44,76},{90,104,120},{212,228,240},{255,140,152},{152,22,52}},
-  {{20,28,48},{28,44,80},{40,64,108},{52,88,144},{76,116,176},{10,6,4},{140,148,152},{40,68,112},{68,104,160},{244,192,32},{255,242,156},{176,116,12},{224,44,76},{90,104,120},{212,228,240},{255,140,152},{152,22,52}},
-  {{20,12,8},{44,28,20},{60,40,28},{84,56,40},{124,88,64},{10,6,4},{140,148,152},{148,168,168},{240,252,252},{244,192,32},{255,242,156},{176,116,12},{224,44,76},{90,104,120},{212,228,240},{255,140,152},{152,22,52}},
+  {{104,56,34},{164,96,64},{214,146,106},{246,188,142},{255,222,188},{20,16,38},{76,116,168},{52,84,136},{255,255,255},{244,192,32},{255,242,156},{176,116,12},{224,44,76},{90,104,120},{212,228,240},{255,152,168},{152,22,52}},
+  {{74,12,24},{124,20,40},{168,28,52},{216,48,76},{244,84,104},{20,16,38},{76,116,168},{148,168,168},{255,255,255},{244,192,32},{255,242,156},{176,116,12},{224,44,76},{90,104,120},{212,228,240},{255,152,168},{152,22,52}},
+  {{16,28,68},{28,52,116},{36,72,148},{52,100,188},{84,136,220},{20,16,38},{76,116,168},{148,168,168},{255,255,255},{244,192,32},{255,242,156},{176,116,12},{224,44,76},{90,104,120},{212,228,240},{255,152,168},{152,22,52}},
+  {{20,28,48},{28,44,80},{40,64,108},{52,88,144},{76,116,176},{20,16,38},{76,116,168},{40,68,112},{68,104,160},{244,192,32},{255,242,156},{176,116,12},{224,44,76},{90,104,120},{212,228,240},{255,152,168},{152,22,52}},
+  {{20,12,8},{44,28,20},{60,40,28},{84,56,40},{124,88,64},{20,16,38},{76,116,168},{148,168,168},{255,255,255},{244,192,32},{255,242,156},{176,116,12},{224,44,76},{90,104,120},{212,228,240},{255,152,168},{152,22,52}},
 };
 struct Frame { double r[17], x[17], y[17]; int eyes, mouth; };
 inline const Frame A_idle[] = {
