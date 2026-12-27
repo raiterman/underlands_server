@@ -102,7 +102,14 @@ static void netTick() {
   if (local) { double n = nowMs(); if (n-hubTick >= 66) { hubTick = n; local->tick(); flushLocal(); } if (n-hubSave > 4000) { hubSave = n; saveLocal(); } return; }
   ws.poll([](const string& s) { J m; if (J::parse(s, m)) recvMsg(m); });
   if (ws.st == net::Client::Open && !wasOpen && steam.ready(secs())) { wasOpen = everOnline = true; retry = 0; send(J::obj({{"t","hi"}, {"token",conf["token"].s}, {"flag",pl.flag}, {"plat",noUpdate ? "" : UNDERLANDS_PLATFORM}, {"back",back}, {"steam",steam.on ? steam.use() : ""}, {"session",steam.on ? "" : conf["session"].s}})); back = true; if (!goWorld.empty()) send(J::obj({{"t","enter"}, {"w",goWorld}})); }
-  if (ws.st == net::Client::Closed) { if (wasOpen) { wasOpen = false; others.clear(); retryAt = secs()+.8; } else if (!everOnline) return goOffline(); else if (retryAt == 0) retryAt = secs()+std::min(8., .8*(1<<std::min(4, ++retry))); if (retryAt && secs() >= retryAt) { retryAt = 0; ws.start(host, port, useTls); } }
+  if (ws.st == net::Client::Closed) {
+    if (wasOpen) { wasOpen = false; others.clear(); retryAt = secs()+.8; }
+#ifndef UNDERLANDS_STEAM
+    else if (!everOnline && testing) return goOffline();
+#endif
+    else if (retryAt == 0) { if (!everOnline) toast("Connecting to Bonk Worlds server..."); retryAt = secs()+std::min(5., .8*(1<<std::min(3, ++retry))); }
+    if (retryAt && secs() >= retryAt) { retryAt = 0; ws.start(host, port, useTls); }
+  }
 }
 
 // ---------- particles ----------
@@ -278,8 +285,47 @@ static rig::Pose poseNow(const Entity& e) {
     if (e.worn("hand")) { double a = p.r[ARM_R]; p.clear(ARM_L); p.r[ARM_L] = std::max(-40., a); p.copy(FOREARM_L, q, FOREARM_R); p.clear(HAND_L); p.r[HAND_L] = e.at < .3 ? 35 : e.at < .5 ? -60 : 0; if (e.ground) { const Frame& b = still ? fr("idle", e.t, true) : fr("run", e.t*1.7, true); p.copy(ARM_R, b, ARM_R); p.copy(FOREARM_R, b, FOREARM_R); } else { p.clear(ARM_R); p.clear(FOREARM_R); } } }
   return p; }
 static rig::Wear wearNow(const Entity& e) {
-  rig::Wear w; if (int k = e.worn("hand")) w.hand = k == ROD ? "rod" : k == DIAMOND_SWORD ? "sword" : k == XMAS_PICKAXE ? "frostpick" : "pickaxe"; if (int k = e.worn("head")) w.head = k == CROWN ? "crown" : k == 211 ? "pirate" : "cap"; if (int k = e.worn("face")) w.face = k == 212 ? "visor" : "shades";
-  if (int k = e.worn("back")) { if (k == 213) w.back = "cape"; else { w.wingFar = k == GOLD_WINGS ? "goldwing_far" : k == DEVIL_WINGS ? "devilwing_far" : "wing_far"; w.wingNear = k == GOLD_WINGS ? "goldwing_near" : k == DEVIL_WINGS ? "devilwing_near" : "wing_near"; } } if (int k = e.worn("shirt")) { w.shirt = k == 206 ? 1 : k == 207 ? 2 : k == 214 ? 5 : 6; w.chest = k == 214 ? "hoodie" : k == GOLD_ARMOR ? "armor" : nullptr; } if (int k = e.worn("pants")) w.pants = k == 216 ? 7 : 3; if (int k = e.worn("feet")) w.feet = k == 217 ? 8 : 4; return w; }
+  rig::Wear w;
+  if (int k = e.worn("hand")) w.hand = k == ROD ? "rod" : k == DIAMOND_SWORD ? "sword" : k == XMAS_PICKAXE ? "frostpick" : "pickaxe";
+  if (int k = e.worn("hair")) {
+    static const std::map<int, const char*> H = {
+      {227,"hair_blonde"},{228,"hair_red"},{229,"hair_black"},{230,"hair_brown"},{231,"hair_sakura"},{232,"hair_frost"},
+      {233,"hair_curtains"},{234,"hair_cyberbob"},{235,"hair_ponytail"},{236,"hair_twintail"},{237,"hair_afro"},
+      {238,"hair_pomp"},{239,"hair_shag"},{240,"hair_mohawk"}
+    };
+    if (auto i = H.find(k); i != H.end()) w.hair = i->second;
+  }
+  if (int k = e.worn("head")) {
+    static const std::map<int, const char*> HD = {
+      {CROWN,"crown"},{204,"cap"},{211,"pirate"},{241,"ninja_band"},{242,"wizard_hat"},{243,"samurai"},
+      {244,"cat_beanie"},{245,"viking"},{246,"cowboy"},{247,"halo"},{248,"horns"}
+    };
+    if (auto i = HD.find(k); i != HD.end()) w.head = i->second;
+  }
+  if (int k = e.worn("face")) w.face = k == 212 ? "visor" : k == 275 ? "ninja_mask" : k == 276 ? "monocle" : k == 277 ? "heart_glasses" : "shades";
+  if (int k = e.worn("back")) {
+    static const std::map<int, const char*> CP = {{213,"cape"},{249,"cape_crimson"},{250,"cape_shadow"},{251,"cape_frost"},{252,"cape_phoenix"},{253,"cape_sakura"},{254,"cape_starlight"}};
+    static const std::map<int, std::pair<const char*, const char*>> WG = {
+      {WINGS,{"wing_far","wing_near"}},{GOLD_WINGS,{"goldwing_far","goldwing_near"}},{DEVIL_WINGS,{"devilwing_far","devilwing_near"}},
+      {255,{"jetwing_far","jetwing_near"}},{256,{"bflywing_far","bflywing_near"}},{257,{"shadwing_far","shadwing_near"}},{258,{"fairywing_far","fairywing_near"}}
+    };
+    if (auto i = CP.find(k); i != CP.end()) w.back = i->second;
+    else if (auto j = WG.find(k); j != WG.end()) { w.wingFar = j->second.first; w.wingNear = j->second.second; }
+  }
+  if (int k = e.worn("shirt")) {
+    struct Sh { int tint; const char* chest; };
+    static const std::map<int, Sh> SH = {
+      {206,{1,nullptr}},{207,{2,nullptr}},{214,{5,"hoodie"}},{GOLD_ARMOR,{6,"armor"}},
+      {259,{9,"jacket_black"}},{260,{10,"varsity_red"}},{261,{11,"cyber_suit"}},{262,{12,"ninja_gi"}},
+      {263,{13,"knight_armor"}},{264,{14,"demon_armor"}},{265,{15,"wizard_robe"}},{266,{16,"kimono_sakura"}},
+      {267,{17,"mint_sweater"}},{268,{18,"emerald_tunic"}}
+    };
+    if (auto i = SH.find(k); i != SH.end()) { w.shirt = i->second.tint; w.chest = i->second.chest; }
+  }
+  if (int k = e.worn("pants")) w.pants = k == 216 ? 7 : k == 269 ? 9 : k == 270 ? 12 : k == 271 ? 13 : 3;
+  if (int k = e.worn("feet"))  w.feet  = k == 217 ? 8 : k == 272 ? 11 : k == 273 ? 14 : k == 274 ? 13 : 4;
+  return w;
+}
 constexpr int BW = 80, BH = 72;
 static std::vector<rig::M> drawPerson(const Entity& e, int cx, int cy) { static unsigned char buf[BW*BH*4]; memset(buf, 0, sizeof buf); auto p = poseNow(e); p.wear = wearNow(e); if (p.wear.wingNear) p.flap = e.ground ? sin(e.t*2.2)*5 : sin(e.t*17)*24; else if (p.wear.back) p.flap = sin(e.t*2.4)*2-std::min(26., std::fabs(e.vx)*.13)-(e.ground ? 0 : std::clamp(e.vy*.05, -4., 14.)); auto m = rig::render(p, buf, BW, BH, 40.5, 60, e.face);
   SDL_Texture* t = SDL_CreateTexture(G.r, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STATIC, BW, BH); if (!t) return m; SDL_SetTextureBlendMode(t, SDL_BLENDMODE_BLEND); SDL_UpdateTexture(t, nullptr, buf, BW*4); if (e.hidden) SDL_SetTextureAlphaMod(t, 110); R d{int(std::round(e.x))-cx-40, int(std::round(e.y))-cy-60, BW, BH}; SDL_RenderCopy(G.r, t, nullptr, &d); SDL_RenderFlush(G.r); SDL_DestroyTexture(t); return m; }
@@ -288,7 +334,7 @@ static const char* const* tagGlyph(char c) { static const std::map<char, std::ve
   {'G',{".####","##...","##...","##.##","##.##","##.##",".####"}},{'u',{".....",".....","##.##","##.##","##.##","##.##",".####"}},{'e',{".....",".....",".###.","##.##","#####","##...",".####"}},{'s',{"....","....",".###","##..","####","..##","###."}},{'t',{".##.",".##.","####",".##.",".##.",".##.","..##"}},
   {'0',{".###.","##.##","##.##","##.##","##.##","##.##",".###."}},{'1',{".##","###",".##",".##",".##",".##",".##"}},{'2',{"####.","...##","...##",".###.","##...","##...","#####"}},{'3',{"####.","...##","...##",".###.","...##","...##","####."}},{'4',{"##.##","##.##","##.##","#####","...##","...##","...##"}},
   {'5',{"#####","##...","####.","...##","...##","...##","####."}},{'6',{".###.","##...","##...","####.","##.##","##.##",".###."}},{'7',{"#####","...##","...##","..##.","..##.",".##..",".##.."}},{'8',{".###.","##.##","##.##",".###.","##.##","##.##",".###."}},{'9',{".###.","##.##","##.##",".####","...##","...##",".###."}}}; auto i = F.find(c); return i == F.end() ? nullptr : i->second.data(); }
-static int headTop(const Entity& e) { int h = e.worn("head"); return h == CROWN ? 55 : h == 211 ? 56 : h ? 50 : 47; }
+static int headTop(const Entity& e) { int h = e.worn("head"), r = e.worn("hair"); int t = h == 242 ? 59 : (h == CROWN || h == 243 || h == 245 || h == 247) ? 56 : (h == 211 || h == 244 || h == 246 || h == 248) ? 55 : h ? 50 : 47; return std::max(t, (r == 240 ? 55 : (r >= 227 && r <= 229) || r == 237 || r == 238 ? 52 : r ? 49 : 47)); }
 // names in the same small letters as the rest of the interface, whatever the zoom
 static void drawTag(const Entity& e) { const int f = G.small(), k = std::max(1, int(std::lround(8.*f/12))); const R& g = G.get(e.mod ? "flag_mod" : "flag_"+e.flag); const int w = Gfx::width(e.name, f), y = int((e.y-camY-headTop(e)+11)*S)-8*f, x = int((e.x-camX)*S)-(w+g.w*k+3*f)/2, a = e.hidden ? 130 : 255; G.alpha(a); G.draw(g, x, y+(7*f-g.h*k)/2, g.w*k, g.h*k); G.alpha(255); G.text(e.name, x+g.w*k+3*f, y, f, e.mod ? 0x7cf0ff : 0xffffff, 0x10161c, a); }
 static bool seeThrough(int k) { return k == GLASS || k == LOCK || k == PLATINUM || k == ATM || k == SUGARCANE || k == CHANDELIER || k == ROULETTE || k == MUSICBOX || k == CRYSTAL || (k > 320 && k < 326) || (k > 340 && k < 346) || (k > 350 && k < 356) || (k > 357 && k < 361) || (k > 365 && k < 371) || k == 372; }
@@ -472,7 +518,7 @@ static void drawStore(double dt) {
   // cards, two to a row like shop windows
   auto pcs = [](const COffer& o) { return o.all.size()+(o.seeds > 0) > 1 ? std::to_string(o.all.size()+(o.seeds > 0))+" kinds" : (o.item ? o.count : o.seeds) > 1 ? std::to_string(o.item ? o.count : o.seeds)+" pcs" : string(); }; auto pics = [](const COffer& o) { auto v = o.all; if (o.seeds || v.empty()) v.push_back(SEED+8); return v; };
   struct Card { string id, title, sub; int look; std::vector<int> art; const COffer* o; }; std::vector<Card> L; auto art = [](const string& s) { std::vector<int> v; auto was = shelf; shelf = s; for (auto& o : offers()) if (onShelf(o)) v.push_back(o.cents ? GEM : o.item ? o.item : SEED+8); shelf = was; return v; }; auto look = [](const COffer& o) { return o.gold ? 0 : o.cat == "one" ? 1 : 2; };
-  if (shelf.empty()) { L.push_back({">gems", "BUY GEM PACKS", "", 0, art("gems"), nullptr}); if (adPay) L.push_back({"?ad", "WATCH VIDEO +"+money(adPay), "", 0, {GEM}, nullptr}); L.push_back({"?gem", "EARN FREE GEMS!", "", 0, {GEM}, nullptr}); L.push_back({">farm", "GEM BLOCKS", "", 0, art("farm"), nullptr}); L.push_back({">block", "BLOCKS", "", 1, art("block"), nullptr}); for (auto& o : offers()) if (o.star) L.push_back({o.id, o.title, pcs(o), o.gold ? 0 : 1, pics(o), &o}); L.push_back({">pack", "Item Packs", "", 2, art("pack"), nullptr}); L.push_back({">lock", "Locks", "", 2, art("lock"), nullptr}); L.push_back({">wear", "Clothing", "", 2, art("wear"), nullptr}); L.push_back({">one", "Special Items", "", 2, art("one"), nullptr}); L.push_back({">pet", "Pets", "", 2, art("pet"), nullptr}); L.push_back({">fun", "Doors & Fun", "", 2, art("fun"), nullptr}); }
+  if (shelf.empty()) { L.push_back({">gems", "BUY GEM PACKS", "", 0, art("gems"), nullptr}); if (adPay) L.push_back({"?ad", "WATCH VIDEO +"+money(adPay), "", 0, {GEM}, nullptr}); L.push_back({"?gem", "EARN FREE GEMS!", "", 0, {GEM}, nullptr}); L.push_back({">farm", "GEM BLOCKS", "", 0, art("farm"), nullptr}); L.push_back({">block", "BLOCKS", "", 1, art("block"), nullptr}); for (auto& o : offers()) if (o.star) L.push_back({o.id, o.title, pcs(o), o.gold ? 0 : 1, pics(o), &o}); L.push_back({">pack", "Item Packs", "", 2, art("pack"), nullptr}); L.push_back({">lock", "Locks", "", 2, art("lock"), nullptr}); L.push_back({">hair", "Hair & Hats", "", 2, art("hair"), nullptr}); L.push_back({">wear", "Clothing", "", 2, art("wear"), nullptr}); L.push_back({">one", "Special Items", "", 2, art("one"), nullptr}); L.push_back({">pet", "Pets", "", 2, art("pet"), nullptr}); L.push_back({">fun", "Doors & Fun", "", 2, art("fun"), nullptr}); }
   else for (auto& o : offers()) if (onShelf(o)) { if (o.cents) L.push_back({o.id, o.title, money(o.count)+" gems", 0, {GEM}, &o}); else L.push_back({o.id, o.title, pcs(o), look(o), pics(o), &o}); }
   std::erase_if(L, [](const Card& q) { return q.art.empty(); });   // a server that does not know a shelf yet
   G.panel("panel", box); { const R& h = G.get("ui_handle"); R r{box.x+(box.w-h.w*P)/2, box.y-h.h*P+2*P, h.w*P, h.h*P}; if (click(r)) store = false; G.draw(h, r.x, r.y, r.w, r.h); }
@@ -641,21 +687,38 @@ int main(int argc, char** argv) {
   bool off = false; string shots; int sw = 1100, sh = 680; for (int i = 1; i < argc; i++) { string a = argv[i]; if (a == "--offline") off = true; else if (a == "--no-update") noUpdate = true; else if (a == "--version") { printf("%d\n", UNDERLANDS_BUILD); return 0; } else if (a == "--server" && i+1 < argc) { string u = argv[++i]; useTls = false; if (u.rfind("https://", 0) == 0) { u.erase(0, 8); useTls = true; port = "443"; } else if (u.rfind("wss://", 0) == 0) { u.erase(0, 6); useTls = true; port = "443"; } else if (u.rfind("http://", 0) == 0) { u.erase(0, 7); port = "80"; } else if (u.rfind("ws://", 0) == 0) { u.erase(0, 5); port = "80"; } else port = "8123"; size_t s = u.find('/'); if (s != string::npos) u.resize(s); size_t c = u.rfind(':'); if (c != string::npos) { port = u.substr(c+1); u.resize(c); } host = u; if (port == "443") useTls = true; } else if (a == "--selfcheck" && i+1 < argc) shots = argv[++i]; else if (a == "--size" && i+1 < argc) sscanf(argv[++i], "%dx%d", &sw, &sh); else { printf("underlands [--server url|host:port] [--offline] [--size GxY]\n"); return a == "--help" ? 0 : 2; } }
 #ifdef UNDERLANDS_STEAM
   noUpdate = true;   // Steam delivers the updates
+  if (shots.empty()) off = false;   // Steam release is strictly online-only
 #endif
   // a newer version fetched earlier takes over right away
   { char *pp = SDL_GetPrefPath("Underlands", "Underlands"), *bb = SDL_GetBasePath(); upd.setup(pp ? pp : "", bb ? bb : ""); noUpdate |= off || !shots.empty() || !pp || !bb; SDL_free(pp); SDL_free(bb); }
-  auto startNew = [&] { const int v = upd.installed(); if (!v || !upd.prepare(v)) return; const string exe = upd.dir(v)+"underlands"; argv[0] = const_cast<char*>(exe.c_str()); execv(exe.c_str(), argv); }; if (!noUpdate) startNew();
-  if (const char* w = getenv("UNDERLANDS_WORLD")) { goWorld = w; back = true; unsetenv("UNDERLANDS_WORLD"); }
-  SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "nearest"); SDL_SetHint(SDL_HINT_MOUSE_FOCUS_CLICKTHROUGH, "1"); if (SDL_Init(SDL_INIT_VIDEO)) { fprintf(stderr, "Could not start SDL: %s\n", SDL_GetError()); return 1; } if (SDL_InitSubSystem(SDL_INIT_AUDIO)) fprintf(stderr, "No sound: %s\n", SDL_GetError());
-  win = SDL_CreateWindow("Bonk Worlds", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, sw, sh, SDL_WINDOW_RESIZABLE|SDL_WINDOW_ALLOW_HIGHDPI); if (win) G.r = SDL_CreateRenderer(win, -1, SDL_RENDERER_PRESENTVSYNC|SDL_RENDERER_TARGETTEXTURE); if (win && !G.r) G.r = SDL_CreateRenderer(win, -1, SDL_RENDERER_SOFTWARE); if (!G.r) { fprintf(stderr, "Could not open the window: %s\n", SDL_GetError()); return 1; }
+  auto startNew = [&] {
+#ifndef _WIN32
+    const int v = upd.installed(); if (!v || !upd.prepare(v)) return; const string exe = upd.dir(v)+"underlands"; argv[0] = const_cast<char*>(exe.c_str()); execv(exe.c_str(), argv);
+#endif
+  }; if (!noUpdate) startNew();
+  if (const char* w = getenv("UNDERLANDS_WORLD")) { goWorld = w; back = true;
+#ifdef _WIN32
+    _putenv_s("UNDERLANDS_WORLD", "");
+#else
+    unsetenv("UNDERLANDS_WORLD");
+#endif
+  }
+  SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "nearest"); SDL_SetHint(SDL_HINT_MOUSE_FOCUS_CLICKTHROUGH, "1");
+  // Initialize Steam BEFORE creating the window/renderer so Steam Overlay (Shift+Tab) hooks Metal/OpenGL/D3D cleanly
+  if (shots.empty() || getenv("STEAM_TEST")) { char* q = SDL_GetBasePath(); const string at = q ? q : ""; if (!steam.start(at)) steam.start(at+"../MacOS/"); SDL_free(q); }
+  if (SDL_Init(SDL_INIT_VIDEO)) { fprintf(stderr, "Could not start SDL: %s\n", SDL_GetError()); return 1; } if (SDL_InitSubSystem(SDL_INIT_AUDIO)) fprintf(stderr, "No sound: %s\n", SDL_GetError());
+  win = SDL_CreateWindow("Bonk Worlds", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, sw, sh, SDL_WINDOW_RESIZABLE|SDL_WINDOW_ALLOW_HIGHDPI); if (win) G.r = SDL_CreateRenderer(win, -1, SDL_RENDERER_ACCELERATED|SDL_RENDERER_PRESENTVSYNC|SDL_RENDERER_TARGETTEXTURE); if (win && !G.r) G.r = SDL_CreateRenderer(win, -1, SDL_RENDERER_SOFTWARE); if (!G.r) { fprintf(stderr, "Could not open the window: %s\n", SDL_GetError()); return 1; }
   SDL_SetWindowMinimumSize(win, 380, 420); SDL_SetRenderDrawBlendMode(G.r, SDL_BLENDMODE_BLEND); char* bp = SDL_GetBasePath(); string dir = string(bp ? bp : "")+"assets/"; SDL_free(bp); if (!G.load(dir)) { fprintf(stderr, "Artwork not found: %s\n", dir.c_str()); return 1; }
   if (!loadSky(dir)) { fprintf(stderr, "Sky artwork not found: %s\n", dir.c_str()); return 1; }
   if (SDL_Surface* ic = SDL_LoadBMP((dir+"icon.bmp").c_str())) { SDL_SetWindowIcon(win, ic); SDL_FreeSurface(ic); }
   { std::vector<unsigned char> b(128*128*4); for (int y = 0; y < 128; y++) for (int x = 0; x < 128; x++) { double d = (std::hypot(x-63.5, y-63.5)-4)/60, a = d < 0 ? .15 : d < .5 ? .15-.2*d : d < 1 ? .1-.1*d : 0; unsigned char* p = &b[(y*128+x)*4]; p[0] = 255; p[1] = 165; p[2] = 60; p[3] = (unsigned char)(a*255); } glow = SDL_CreateTexture(G.r, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STATIC, 128, 128); SDL_UpdateTexture(glow, nullptr, b.data(), 512); SDL_SetTextureBlendMode(glow, SDL_BLENDMODE_ADD); }
   if (!shots.empty()) { testing = true; prefs = shots+"/"; testSave(shots); } else if (char* p = SDL_GetPrefPath("Underlands", "Underlands")) { prefs = p; SDL_free(p); }
-  { string t; J c; if (readFile(prefs+"settings.json", t) && J::parse(t, c) && c.t == J::Obj) conf = c; } if (conf["flag"].s == "az") pl.flag = "az"; snd.mute = conf["mute"].yes(); if (shots.empty() || getenv("STEAM_TEST")) { char* q = SDL_GetBasePath(); const string at = q ? q : ""; if (!steam.start(at)) steam.start(at+"../MacOS/");   // inside a Mac app the library lies beside the program
-     SDL_free(q); } if (steam.on) pl.name = steam.name; pl.x = SPAWN*T+16; pl.y = GY*T; SDL_StopTextInput(); if (shots.empty()) snd.open(); resize(); centerCam = true;
+  { string t; J c; if (readFile(prefs+"settings.json", t) && J::parse(t, c) && c.t == J::Obj) conf = c; } if (conf["flag"].s == "az") pl.flag = "az"; snd.mute = conf["mute"].yes(); if (steam.on) pl.name = steam.name; pl.x = SPAWN*T+16; pl.y = GY*T; SDL_StopTextInput(); if (shots.empty()) snd.open(); resize(); centerCam = true;
   if (off) goOffline(); else ws.start(host, port, useTls); int code = 0;
   if (!shots.empty()) code = selfcheck(shots); else { bool fine = false; Uint64 last = SDL_GetPerformanceCounter(); while (!quitting) { SDL_Event e; while (SDL_PollEvent(&e)) onEvent(e); Uint64 n = SDL_GetPerformanceCounter(); double real = double(n-last)/SDL_GetPerformanceFrequency(); last = n; frame(std::min(.04, real)); if (!noUpdate && !fine && secs() > 4) { fine = true; upd.healthy(); } SDL_RenderPresent(G.r); if (real < .002) SDL_Delay(4); } }
-  saveLocal(); ws.close(); snd.close(); steam.stop(); upd.finish(); if (!noUpdate) upd.healthy(); SDL_Quit(); if (restart) { setenv("UNDERLANDS_WORLD", goWorld.c_str(), 1); startNew(); fprintf(stderr, "Could not start the new version\n"); } return code;
+  saveLocal(); ws.close(); snd.close(); steam.stop(); upd.finish(); if (!noUpdate) upd.healthy(); SDL_Quit();
+#ifndef _WIN32
+  if (restart) { setenv("UNDERLANDS_WORLD", goWorld.c_str(), 1); startNew(); fprintf(stderr, "Could not start the new version\n"); }
+#endif
+  return code;
 }

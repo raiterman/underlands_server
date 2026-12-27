@@ -69,6 +69,57 @@ inline const Item ITEMS[] = {
   {43,"Old Boot","fish_boot",1,0,2,{0x8c6444,0x4c3424,0xd8c08c},"Somebody lost it in the lake."}, {44,"Sardine","fish_sardine",1,0,8,{0x88b0d0,0x3c5878,0xe8f4ff},"A small silver fish."}, {45,"Carp","fish_carp",1,0,20,{0xc08c3c,0x5c3c10,0xffe0a0},"It lives in every lake."},
   {46,"Trout","fish_trout",1,0,40,{0x68a878,0x244c38,0xf8c8b8},"A spotted fish that fights back."}, {47,"Pufferfish","fish_puffer",1,0,90,{0xf4d040,0x8c6410,0xfffbe0},"Handle with care."}, {48,"Golden Koi","fish_koi",1,0,250,{0xffb020,0xa04808,0xfff4c0},"The luckiest catch of all."},
   {226,"Fishing Rod",0,0,0,0,{},"Wear it and click on water to cast. Click again as soon as the float dips.",false,false,"hand",60},
+  {227,"Spiky Blonde Hair",0,0,0,0,{},"Wild golden spiky hair.",false,false,"hair",45},
+  {228,"Flame Spiky Hair",0,0,0,0,{},"Fiery crimson spiky hair.",false,false,"hair",55},
+  {229,"Midnight Spiky Hair",0,0,0,0,{},"Jet-black spiky hair.",false,false,"hair",50},
+  {230,"Long Chestnut Hair",0,0,0,0,{},"Flowing chestnut brown locks.",false,false,"hair",65},
+  {231,"Sakura Long Hair",0,0,0,0,{},"Soft blossom-pink flowing hair.",false,false,"hair",85},
+  {232,"Frost Long Hair",0,0,0,0,{},"Shimmering ice-blue long hair.",false,false,"hair",90},
+  {233,"Ash Wolf Cut",0,0,0,0,{},"Messy ash-blonde curtain hair.",false,false,"hair",70},
+  {234,"Cyber Neon Bob",0,0,0,0,{},"Glowing cyan bob cut.",false,false,"hair",110},
+  {235,"Emerald Ponytail",0,0,0,0,{},"Vibrant green tied ponytail.",false,false,"hair",75},
+  {236,"Violet Twin Tails",0,0,0,0,{},"Royal violet twin tails.",false,false,"hair",115},
+  {237,"Curly Afro",0,0,0,0,{},"Classic voluminous curly afro.",false,false,"hair",60},
+  {238,"Blue Pompadour",0,0,0,0,{},"Tall midnight-blue pompadour.",false,false,"hair",95},
+  {239,"Silver Shag",0,0,0,0,{},"Platinum silver layered hair.",false,false,"hair",105},
+  {240,"Neon Mohawk",0,0,0,0,{},"Bold magenta punk mohawk.",false,false,"hair",120},
+  {241,"Ninja Headband",0,0,0,0,{},"Steel-plated shinobi headband.",false,false,"head",130},
+  {242,"Wizard Hat",0,0,0,0,{},"Starry midnight wizard hat.",false,false,"head",175},
+  {243,"Samurai Kabuto",0,0,0,0,{},"Crimson and gold horned kabuto.",false,false,"head",280},
+  {244,"Cat Ears Beanie",0,0,0,0,{},"Cozy pink knit cat-ear beanie.",false,false,"head",140},
+  {245,"Viking Helmet",0,0,0,0,{},"Steel horned viking helm.",false,false,"head",210},
+  {246,"Cowboy Hat",0,0,0,0,{},"Classic leather frontier hat.",false,false,"head",125},
+  {247,"Angel Halo",0,0,0,0,{},"A floating halo of golden light.",false,false,"head",340},
+  {248,"Devil Horns",0,0,0,0,{},"Sharp crimson demon horns.",false,false,"head",310},
+  {249,"Royal Crimson Cape",0,0,0,0,{},"Rich crimson cape with gold trim.",false,false,"back",320},
+  {250,"Shadow Cloak",0,0,0,0,{},"Dark obsidian cape with violet trim.",false,false,"back",360},
+  {251,"Frost Cape",0,0,0,0,{},"Glacier-blue winter cape.",false,false,"back",330},
+  {252,"Phoenix Cape",0,0,0,0,{},"Blazing orange flame cape.",false,false,"back",390},
+  {253,"Sakura Cape",0,0,0,0,{},"Delicate blossom-pink cape.",false,false,"back",340},
+  {254,"Starlight Cape",0,0,0,0,{},"Indigo cape embroidered with gold stars.",false,false,"back",410},
+  {255,"Cyber Jet Wings",0,0,0,0,{},"Boosted neon jet wings. Lets you jump once more in mid-air.",false,false,"back",440},
+  {256,"Butterfly Wings",0,0,0,0,{},"Vibrant magenta butterfly wings. Lets you jump once more in mid-air.",false,false,"back",430},
+  {257,"Shadow Bat Wings",0,0,0,0,{},"Dark violet bat wings. Lets you jump once more in mid-air.",false,false,"back",450},
+  {258,"Crystal Fairy Wings",0,0,0,0,{},"Mint fairy wings. Lets you jump once more in mid-air.",false,false,"back",435},
+  {259,"Black Street Jacket",0,0,0,0,{},"Sleek black zip jacket over white tee.",false,false,"shirt",90},
+  {260,"Crimson Varsity Jacket",0,0,0,0,{},"Classic red and cream varsity jacket.",false,false,"shirt",105},
+  {261,"Cyber Techwear",0,0,0,0,{},"Dark jacket lined with glowing cyan strips.",false,false,"shirt",195},
+  {262,"Ninja Gi",0,0,0,0,{},"Dark indigo shinobi outfit with red sash.",false,false,"shirt",165},
+  {263,"Royal Knight Armor",0,0,0,0,{},"Polished silver plate with sapphire crest.",false,false,"shirt",290},
+  {264,"Shadow Demon Armor",0,0,0,0,{},"Obsidian plate with glowing crimson core.",false,false,"shirt",330},
+  {265,"Wizard Robe",0,0,0,0,{},"Mystic midnight robe with gold trim.",false,false,"shirt",200},
+  {266,"Sakura Kimono",0,0,0,0,{},"Traditional pink kimono with golden obi.",false,false,"shirt",215},
+  {267,"Mint Pastel Sweater",0,0,0,0,{},"Soft oversized mint-green sweater.",false,false,"shirt",85},
+  {268,"Emerald Tunic",0,0,0,0,{},"Adventurer's forest-green tunic.",false,false,"shirt",110},
+  {269,"Black Cargo Pants",0,0,0,0,{},"Dark tactical cargo trousers.",false,false,"pants",75},
+  {270,"Shadow Ninja Pants",0,0,0,0,{},"Flexible shinobi leg wraps.",false,false,"pants",125},
+  {271,"Knight Silver Greaves",0,0,0,0,{},"Armored silver leg plates.",false,false,"pants",220},
+  {272,"Cyber Neon Sneakers",0,0,0,0,{},"High-tops with glowing cyan soles.",false,false,"feet",160},
+  {273,"Shadow Combat Boots",0,0,0,0,{},"Heavy obsidian boots with crimson soles.",false,false,"feet",185},
+  {274,"Knight Sabatons",0,0,0,0,{},"Polished steel armored boots.",false,false,"feet",230},
+  {275,"Ninja Mask",0,0,0,0,{},"Stealthy dark shinobi face mask.",false,false,"face",115},
+  {276,"Golden Monocle",0,0,0,0,{},"Distinguished golden monocle.",false,false,"face",145},
+  {277,"Heart Glasses",0,0,0,0,{},"Stylish rose-tinted heart frames.",false,false,"face",135},
 };
 #include "blocks_data.hpp"
 inline const std::vector<const Item*>& allItems() { static const auto all = [] { std::vector<const Item*> v; for (auto& i : ITEMS) v.push_back(&i); for (auto& i : BLOCKS) v.push_back(&i); return v; }(); return all; }
@@ -88,7 +139,14 @@ inline const Offer SHOP[] = {
   {"gold_wings","one",150000,219,1},{"devil_wings","one",120000,220,1},
   {"dog","pet",5000,221,1},{"cat","pet",5000,222,1},{"penguin","pet",9000,224,1},{"slime","pet",7000,225,1},{"dragon","pet",60000,223,1},
   {"cap","wear",15,204,1},{"shades","wear",20,205,1},{"red","wear",12,206,1},{"blue","wear",12,207,1},{"jeans","wear",14,208,1},{"boots","wear",10,209,1},
-  {"hoodie","wear",1200,214,1},{"pirate","wear",2500,211,1},{"visor","wear",6000,212,1},{"cape","wear",12000,213,1},{"gold_armor","wear",15000,215,1},{"gold_pants","wear",12000,216,1},{"flame_boots","wear",18000,217,1},
+  {"hoodie","wear",1200,214,1},{"pirate","hair",2500,211,1},{"visor","wear",6000,212,1},{"cape","wear",12000,213,1},{"gold_armor","wear",15000,215,1},{"gold_pants","wear",12000,216,1},{"flame_boots","wear",18000,217,1},
+  {"hair_blonde","hair",800,227,1},{"hair_red","hair",900,228,1},{"hair_black","hair",850,229,1},{"hair_brown","hair",1000,230,1},{"hair_sakura","hair",1800,231,1},{"hair_frost","hair",2000,232,1},{"hair_curtains","hair",1400,233,1},{"hair_cyberbob","hair",2400,234,1},{"hair_ponytail","hair",1500,235,1},{"hair_twintail","hair",2600,236,1},{"hair_afro","hair",1200,237,1},{"hair_pomp","hair",1900,238,1},{"hair_shag","hair",2200,239,1},{"hair_mohawk","hair",2500,240,1},
+  {"ninja_band","hair",3200,241,1},{"wizard_hat","hair",4500,242,1},{"samurai","hair",8500,243,1},{"cat_beanie","hair",3800,244,1},{"viking","hair",5500,245,1},{"cowboy","hair",2800,246,1},{"halo","hair",14000,247,1},{"horns","hair",11000,248,1},
+  {"cape_crimson","wear",14000,249,1},{"cape_shadow","wear",16000,250,1},{"cape_frost","wear",15000,251,1},{"cape_phoenix","wear",22000,252,1},{"cape_sakura","wear",16500,253,1},{"cape_starlight","wear",24000,254,1},
+  {"jetwing","one",135000,255,1},{"bflywing","one",125000,256,1},{"shadwing","one",145000,257,1},{"fairywing","one",130000,258,1},
+  {"jacket_black","wear",1800,259,1},{"varsity_red","wear",2100,260,1},{"cyber_suit","wear",5200,261,1},{"ninja_gi","wear",4200,262,1},{"knight_armor","wear",16000,263,1},{"demon_armor","wear",20000,264,1},{"wizard_robe","wear",5800,265,1},{"kimono_sakura","wear",6500,266,1},{"mint_sweater","wear",1600,267,1},{"emerald_tunic","wear",2400,268,1},
+  {"cargo_black","wear",1400,269,1},{"ninja_pants","wear",3400,270,1},{"knight_pants","wear",11000,271,1},{"cyber_shoes","wear",4800,272,1},{"shadow_boots","wear",6200,273,1},{"knight_boots","wear",12000,274,1},
+  {"ninja_mask","wear",2900,275,1},{"monocle","wear",4400,276,1},{"heart_glasses","wear",3600,277,1},
 };
 // gem packs sold through Steam, prices in US cents; Steam converts them to the player's currency
 struct Pack { const char* id; const char* name; int gems, cents; };
@@ -102,7 +160,7 @@ inline bool isFish(int n) { return n >= FISH && n < FISH+6; }
 inline bool isGlow(int k) { return k == LAMP || k == LAVA || k == XMAS_BLOCK || k == NEON_BLK || k == CHANDELIER || k == CRYSTAL || k == 360 || (k > 365 && k < 371) || k == 392 || k == 400; }
 inline bool isDecorBlock(int k) { return (k >= XMAS_BLOCK && k <= CANDY_BLK) || (k >= PLATFORM && k <= WATER && k != PLATINUM); }
 inline bool isPlatform(int k) { return k >= PLATFORM && k <= BANK_PLATFORM; }
-inline bool isWings(int k) { return k == WINGS || k == GOLD_WINGS || k == DEVIL_WINGS; }
+inline bool isWings(int k) { return k == WINGS || k == GOLD_WINGS || k == DEVIL_WINGS || (k >= 255 && k <= 258); }
 inline bool isItem(int n) { const Item* i = item(isSeed(n) ? n-SEED : n); return i && (isGear(n) ? i->wear != nullptr : isSeed(n) ? i->grow > 0 : i->grow > 0 || isFish(n) || i->lock || i->id == ATM || isDecorBlock(i->id)); }
 inline std::string nameOfItem(int n) { const Item* i = item(isSeed(n) ? n-SEED : n); return !i ? "?" : isSeed(n) ? std::string(i->name)+" Seed" : i->name; }
 // one thing in the store: some items, random seeds, or both. The admin panel can change all of it.
@@ -132,7 +190,7 @@ inline J catalogJ(const std::vector<Deal>& shop = firstShop()) {
   for (auto& d : shop) if (d.on) { J o = dealJ(d); o.set("title", d.name()); o.set("info", d.about()); o.set("item", d.items.empty() ? 0 : d.items[0].first); o.set("count", d.items.empty() ? 0 : d.items[0].second); sh.push(o); }
   return J::obj({{"t","catalog"}, {"items",its}, {"shop",sh}});
 }
-inline bool solid(int k) { return k > 0 && k != DOOR && k != ENTRANCE && k != WATER && !isPlatform(k); }
+inline bool solid(int k) { return k > 0 && k != DOOR && k != ENTRANCE && k != WATER && k != CHANDELIER && k != ATM && k != LAMP && !isPlatform(k); }
 inline int fdiv(double v) { return int(std::floor(v/T)); }
 
 using Map = std::vector<unsigned short>;
@@ -607,7 +665,7 @@ class Hub {
   // ---- the store; whatever changes is shown to everyone at once ----
   Deal* dealAt(const std::string& id) { for (auto& d : shop) if (d.id == id) return &d; return nullptr; }
   static std::string dealOf(const J& q, Deal& d) {
-    static const std::set<std::string> CATS = {"farm","block","pack","lock","wear","one","pet","fun"}; auto whole = [&](const char* k, int lo, int hi, int& out) { const J& v = q[k]; if (!v.isInt() || v.i() < lo || v.i() > hi) return false; out = v.i(); return true; };
+    static const std::set<std::string> CATS = {"farm","block","pack","lock","hair","wear","one","pet","fun"}; auto whole = [&](const char* k, int lo, int hi, int& out) { const J& v = q[k]; if (!v.isInt() || v.i() < lo || v.i() > hi) return false; out = v.i(); return true; };
     if (q.t != J::Obj || q["title"].t != J::Str || q["info"].t != J::Str) return "Geçersiz istek"; d.title = World::clean(q["title"].s, 30); d.info = World::clean(q["info"].s, 200); d.cat = q["cat"].s; if (!CATS.count(d.cat)) return "Raf geçersiz"; if (!whole("price", 1, 2000000000, d.price)) return "Fiyat 1 ile 2 milyar gem arasında olmalı"; if (!whole("seeds", 0, MAX, d.seeds)) return "Rastgele tohum 0 ile 200 arasında olmalı";
     if (q["items"].t != J::Arr || q["items"].a.size() > 8) return "Bir pakette en fazla 8 çeşit eşya olabilir"; d.items.clear(); for (auto& v : q["items"].a) { if (v.a.size() != 2 || !v.a[0].isInt() || !isItem(v.a[0].i())) return "Eşya geçersiz"; if (!v.a[1].isInt() || v.a[1].i() < 1 || v.a[1].i() > MAX) return "Eşya adedi 1 ile 200 arasında olmalı"; for (auto& o : d.items) if (o.first == v.a[0].i()) return "Aynı eşya iki kez eklenmiş"; d.items.push_back({v.a[0].i(), v.a[1].i()}); }
     if (d.items.empty() && !d.seeds) return "En az bir eşya veya rastgele tohum ekle"; if (!whole("rareItem", 0, 2000000000, d.rareItem) || (d.rareItem && !isItem(d.rareItem))) return "Şans eşyası geçersiz"; d.rareChance = 0; if (d.rareItem) { const J& c = q["rareChance"]; if (c.t != J::Num || !(c.num() > 0 && c.num() <= 1)) return "Şans %0 ile %100 arasında olmalı"; d.rareChance = c.num(); for (auto& o : d.items) if (o.first == d.rareItem) return "Şans eşyası zaten pakette var"; }
@@ -617,7 +675,7 @@ class Hub {
   void showShop() { const J c = catalogJ(shop); for (auto& [n, o] : conns) { env.send(n, c); if (isSteam(o.token)) env.send(n, packsJ()); } }   // older games drop the gem packs with the old list
   std::string adminDeal(const std::string& id, const J& q) {
     Deal d; if (const std::string why = dealOf(q, d); !why.empty()) return why; Deal* was = id.empty() ? nullptr : dealAt(id); if (!id.empty() && !was) return "Ürün bulunamadı"; if (was) { d.id = id; *was = d; shopChanged(d.name()+" düzenlendi"); return ""; }
-    if (shop.size() >= 200) return "Mağazada en fazla 200 ürün olabilir"; d.id = "x"+newToken().substr(0, 12); shop.insert(shop.begin(), d); shopChanged(d.name()+" eklendi"); return ""; }
+    if (shop.size() >= 400) return "Mağazada en fazla 400 ürün olabilir"; d.id = "x"+newToken().substr(0, 12); shop.insert(shop.begin(), d); shopChanged(d.name()+" eklendi"); return ""; }
   std::string adminDealGone(const std::string& id) { const Deal* d = dealAt(id); if (!d) return "Ürün bulunamadı"; const std::string n = d->name(); shop.erase(shop.begin()+(d-shop.data())); shopChanged(n+" silindi"); return ""; }
   // one step up or down among the things on the same shelf
   std::string adminDealMove(const std::string& id, bool up) { Deal* d = dealAt(id); if (!d) return "Ürün bulunamadı"; for (int k = int(d-shop.data())+(up ? -1 : 1); k >= 0 && k < int(shop.size()); k += up ? -1 : 1) if (shop[k].cat == d->cat) { std::swap(shop[k], *d); shopChanged(shop[k].name()+(up ? " öne alındı" : " geriye alındı")); return ""; } return ""; }

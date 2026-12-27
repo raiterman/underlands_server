@@ -13,7 +13,7 @@ enum { ROOT, PELVIS, TORSO, HEAD, EAR, ARM_L, FOREARM_L, HAND_L, ARM_R, FOREARM_
 struct M { double a, b, c, d, e, f; };
 inline M mul(const M& m, const M& n) { return {m.a*n.a+m.c*n.b, m.b*n.a+m.d*n.b, m.a*n.c+m.c*n.d, m.b*n.c+m.d*n.d, m.a*n.e+m.c*n.f+m.e, m.b*n.e+m.d*n.f+m.f}; }
 inline M inv(const M& m) { double d = m.a*m.d-m.b*m.c; return {m.d/d, -m.b/d, -m.c/d, m.a/d, (m.c*m.f-m.d*m.e)/d, (m.b*m.e-m.a*m.f)/d}; }
-struct Wear { const char *hand = nullptr, *head = nullptr, *face = nullptr, *back = nullptr, *chest = nullptr, *wingFar = nullptr, *wingNear = nullptr; int shirt = 0, pants = 0, feet = 0; };   // colours: 0-4 are rows of PAL, 5-8 are DYEs
+struct Wear { const char *hand = nullptr, *hair = nullptr, *head = nullptr, *face = nullptr, *back = nullptr, *chest = nullptr, *wingFar = nullptr, *wingNear = nullptr; int shirt = 0, pants = 0, feet = 0; };   // colours: 0-4 are rows of PAL, 5+ are DYEs
 struct Pose : Frame { Wear wear; double flap = 0; void clear(int b) { r[b] = x[b] = y[b] = 0; } void copy(int b, const Frame& o, int from) { r[b] = o.r[from]; x[b] = o.x[from]; y[b] = o.y[from]; } };
 inline const Anim& anim(const std::string& n) { for (auto& a : ANIMS) if (n == a.name) return a; return ANIMS[0]; }
 
@@ -33,9 +33,9 @@ inline const std::map<std::string, Image>& images() {
 // a dye repaints what the red, jeans and boot rows repaint, keeping their light and dark order
 inline const unsigned char (*palette(int tint))[3] {
   if (tint < 5) return PAL[tint];
-  static const auto all = [] { std::vector<std::vector<unsigned char>> v(4); const int like[] = {1, 1, 3, 4};
-    for (int d = 0; d < 4; d++) for (int c = 0; c < 17; c++) { const unsigned char *a = PAL[like[d]][c], *b = PAL[0][c]; const bool dyed = a[0] != b[0] || a[1] != b[1] || a[2] != b[2]; const unsigned char* q = dyed ? DYE[d][c < 5 ? c : c == 7 ? 2 : 3] : b; v[d].insert(v[d].end(), q, q+3); }
-    return v; }(); return reinterpret_cast<const unsigned char (*)[3]>(all[std::min(tint-5, 3)].data()); }
+  static const auto all = [] { constexpr int N = int(std::size(DYE)); std::vector<std::vector<unsigned char>> v(N); const int like[] = {1, 1, 3, 4};
+    for (int d = 0; d < N; d++) { const int L = like[d < 4 ? d : (d == 11 || d == 12 || d == 13 ? 3 : 1)]; for (int c = 0; c < 17; c++) { const unsigned char *a = PAL[L][c], *b = PAL[0][c]; const bool dyed = a[0] != b[0] || a[1] != b[1] || a[2] != b[2]; const unsigned char* q = dyed ? DYE[d][c < 5 ? c : c == 7 ? 2 : 3] : b; v[d].insert(v[d].end(), q, q+3); } }
+    return v; }(); return reinterpret_cast<const unsigned char (*)[3]>(all[std::min(tint-5, int(std::size(DYE))-1)].data()); }
 
 inline std::vector<M> world(const Pose& p) { std::vector<M> w(NB); for (int i = 0; i < NB; i++) { auto& b = BONES[i]; double a = p.r[i]*M_PI/180, c = std::cos(a), s = std::sin(a), px = b.parent < 0 ? 0 : BONES[b.parent].x, py = b.parent < 0 ? 0 : BONES[b.parent].y; M l{c, s, -s, c, b.x-px+p.x[i], b.y-py+p.y[i]}; w[i] = b.parent < 0 ? l : mul(w[b.parent], l); } return w; }
 
@@ -54,7 +54,7 @@ inline std::vector<M> render(const Pose& pose, unsigned char* buf, int w, int h,
       int c = im.px[v*im.W+u]; if (!c) continue; unsigned char* d = buf+(y*w+(flip ? w-1-x : x))*4; const auto* k = col[c-1]; d[0] = k[0]; d[1] = k[1]; d[2] = k[2]; d[3] = 255; } };
   put(q.wingFar); put(q.wingNear);
   put(q.back); put(q.hand); put("hand_l"); put("forearm_l"); put("arm_l", q.shirt); put("shin_l", q.pants); put("foot_l", q.feet); put("thigh_l", q.pants); put("shin_r", q.pants); put("foot_r", q.feet); put("thigh_r", q.pants);
-  put("torso", q.shirt); put(q.chest); put("pelvis", q.pants); put("ear"); put("head"); put(MO[pose.mouth]); put(EY[pose.eyes]); put(q.face); put(q.head); put("forearm_r"); put("arm_r", q.shirt); put("hand_r");
+  put("torso", q.shirt); put(q.chest); put("pelvis", q.pants); put("ear"); put("head"); put(MO[pose.mouth]); put(EY[pose.eyes]); put(q.hair); put(q.face); put(q.head); put("forearm_r"); put("arm_r", q.shirt); put("hand_r");
   return mats;
 }
 }

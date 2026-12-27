@@ -1,20 +1,45 @@
-// Sockets, WebSocket framing and file helpers (macOS and Linux).
+// Sockets, WebSocket framing and file helpers (macOS, Linux and Windows).
 #pragma once
-#include <arpa/inet.h>
 #include <cerrno>
 #include <chrono>
+#include <cstdio>
 #include <cstring>
-#include <fcntl.h>
 #include <fstream>
+#include <random>
+#include <sstream>
+#include <string>
+#ifdef _WIN32
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <winsock2.h>
+#include <ws2tcpip.h>
+#include <io.h>
+#define access _access
+#ifndef R_OK
+#define R_OK 4
+#endif
+namespace net {
+inline void wsaInit() { static bool ok = [] { WSADATA w{}; return WSAStartup(MAKEWORD(2, 2), &w) == 0; }(); (void)ok; }
+inline int sockClose(SOCKET s) { return closesocket(s); }
+inline bool sockWouldBlock() { int e = WSAGetLastError(); return e == WSAEWOULDBLOCK || e == WSAEINPROGRESS || e == WSAEINTR; }
+}
+#else
+#include <arpa/inet.h>
+#include <fcntl.h>
 #include <netdb.h>
 #include <netinet/in.h>
 #include <netinet/tcp.h>
 #include <poll.h>
-#include <random>
-#include <sstream>
-#include <string>
 #include <sys/socket.h>
 #include <unistd.h>
+namespace net {
+using SOCKET = int;
+inline void wsaInit() {}
+inline int sockClose(int s) { return ::close(s); }
+inline bool sockWouldBlock() { return errno == EAGAIN || errno == EWOULDBLOCK || errno == EINPROGRESS || errno == EINTR; }
+}
+#endif
 #ifdef UNDERLANDS_TLS
 #include <openssl/err.h>
 #include <openssl/ssl.h>
@@ -36,9 +61,15 @@ inline std::string sha1(std::string s) {
 }
 inline std::string base64(const std::string& s) { static const char* A = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"; std::string r; for (size_t i = 0; i < s.size(); i += 3) { uint32_t v = (unsigned char)s[i]<<16 | (i+1 < s.size() ? (unsigned char)s[i+1]<<8 : 0) | (i+2 < s.size() ? (unsigned char)s[i+2] : 0); r += A[v>>18&63]; r += A[v>>12&63]; r += i+1 < s.size() ? A[v>>6&63] : '='; r += i+2 < s.size() ? A[v&63] : '='; } return r; }
 inline std::string acceptKey(const std::string& k) { return base64(sha1(k+"258EAFA5-E914-47DA-95CA-C5AB0DC85B11")); }
-inline void setup(int fd) { fcntl(fd, F_SETFL, fcntl(fd, F_GETFL)|O_NONBLOCK); int on = 1; setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, &on, sizeof on);
+inline void setup(SOCKET fd) {
+#ifdef _WIN32
+  u_long mode = 1; ioctlsocket(fd, FIONBIO, &mode);
+  char on = 1; setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, &on, sizeof on);
+#else
+  fcntl(fd, F_SETFL, fcntl(fd, F_GETFL)|O_NONBLOCK); int on = 1; setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, &on, sizeof on);
 #ifdef SO_NOSIGPIPE
   setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &on, sizeof on);
+#endif
 #endif
 }
 #ifndef MSG_NOSIGNAL
@@ -71,16 +102,16 @@ class Client {
     if (ssl) { SSL_shutdown(ssl); SSL_free(ssl); ssl = nullptr; }
     if (ctx) { SSL_CTX_free(ctx); ctx = nullptr; }
 #endif
-    if (fd >= 0) ::close(fd);
-    fd = -1; st = Closed; in.clear(); outb.clear(); tls = false;
+    if (fd != SOCKET(-1)) sockClose(fd);
+    fd = SOCKET(-1); st = Closed; in.clear(); outb.clear(); tls = false;
   }
   bool start(const std::string& host, const std::string& port, bool useTls = false) {
-    close(); tls = useTls || port == "443";
+    close(); wsaInit(); tls = useTls || port == "443";
 #ifndef UNDERLANDS_TLS
     if (tls) return false;
 #endif
     addrinfo hint{}, *res = nullptr; hint.ai_socktype = SOCK_STREAM; hint.ai_family = AF_UNSPEC; if (getaddrinfo(host.c_str(), port.c_str(), &hint, &res) || !res) return false;
-    fd = socket(res->ai_family, res->ai_socktype, res->ai_protocol); if (fd < 0) { freeaddrinfo(res); return false; } setup(fd); int r = connect(fd, res->ai_addr, res->ai_addrlen); bool ok = r == 0 || errno == EINPROGRESS; freeaddrinfo(res); if (!ok) { close(); return false; }
+    fd = socket(res->ai_family, res->ai_socktype, res->ai_protocol); if (fd == SOCKET(-1)) { freeaddrinfo(res); return false; } setup(fd); int r = connect(fd, res->ai_addr, int(res->ai_addrlen)); bool ok = r == 0 || sockWouldBlock(); freeaddrinfo(res); if (!ok) { close(); return false; }
     std::string k; for (int i = 0; i < 16; i++) k += char(rnd()*256); key = base64(k);
     std::string h = ((tls && port == "443") || (!tls && port == "80")) ? host : host+":"+port;
     std::string origin = (tls ? "https://" : "http://") + h;
@@ -91,7 +122,13 @@ class Client {
   template <class F> void poll(F got) {
     if (st == Closed) return; if (st != Open && nowMs()-begun > 6000) return close();
     if (st == Connecting) {
-      pollfd p{fd, POLLOUT, 0}; if (::poll(&p, 1, 0) <= 0) return; int e = 0; socklen_t l = sizeof e; getsockopt(fd, SOL_SOCKET, SO_ERROR, &e, &l); if (e) return close();
+#ifdef _WIN32
+      WSAPOLLFD p{fd, POLLOUT, 0}; if (WSAPoll(&p, 1, 0) <= 0) return;
+      int e = 0; socklen_t l = sizeof e; getsockopt(fd, SOL_SOCKET, SO_ERROR, reinterpret_cast<char*>(&e), &l); if (e) return close();
+#else
+      pollfd p{fd, POLLOUT, 0}; if (::poll(&p, 1, 0) <= 0) return;
+      int e = 0; socklen_t l = sizeof e; getsockopt(fd, SOL_SOCKET, SO_ERROR, &e, &l); if (e) return close();
+#endif
 #ifdef UNDERLANDS_TLS
       if (tls) {
         ctx = SSL_CTX_new(TLS_client_method());
@@ -124,7 +161,7 @@ class Client {
         break;
       }
 #endif
-      ssize_t n = recv(fd, b, sizeof b, 0); if (n > 0) { in.append(b, n); continue; } if (n == 0 || (errno != EAGAIN && errno != EWOULDBLOCK && errno != EINTR)) gone = true; break;
+      long long n = recv(fd, b, sizeof b, 0); if (n > 0) { in.append(b, size_t(n)); continue; } if (n == 0 || !sockWouldBlock()) gone = true; break;
     }
     if (st == Shaking) { size_t e = in.find("\r\n\r\n"); if (e != std::string::npos) { std::string h = in.substr(0, e+2); in.erase(0, e+4); if (h.compare(0, 12, "HTTP/1.1 101") || h.find(acceptKey(key)) == std::string::npos) return close(); st = Open; } }
     int op; std::string body; while (st == Open) { int r = unframe(in, op, body, 4<<20, false); if (r < 0) return close(); if (!r) break; if (op == 8) return close(); if (op == 9) outb += frame(10, body, true); if (op == 1) got(body); }
@@ -140,10 +177,10 @@ class Client {
         outb.erase(0, n); continue;
       }
 #endif
-      ssize_t n = ::send(fd, outb.data(), outb.size(), MSG_NOSIGNAL); if (n <= 0) { if (errno != EAGAIN && errno != EWOULDBLOCK && errno != EINTR) close(); return; } outb.erase(0, n);
+      long long n = ::send(fd, outb.data(), int(outb.size()), MSG_NOSIGNAL); if (n <= 0) { if (!sockWouldBlock()) close(); return; } outb.erase(0, size_t(n));
     }
   }
-  int fd = -1; bool tls = false; std::string in, outb, key, hello, srvHost; double begun = 0;
+  SOCKET fd = SOCKET(-1); bool tls = false; std::string in, outb, key, hello, srvHost; double begun = 0;
 #ifdef UNDERLANDS_TLS
   SSL_CTX* ctx = nullptr; SSL* ssl = nullptr;
 #endif
