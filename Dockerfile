@@ -1,7 +1,7 @@
 FROM alpine:3.21 AS build
 RUN apk add --no-cache g++
 WORKDIR /src
-COPY cpp/src/server.cpp cpp/src/net.hpp cpp/src/sim.hpp cpp/src/json.hpp cpp/src/ads.hpp cpp/src/sha256.hpp cpp/src/steamweb.hpp ./
+COPY cpp/src/server.cpp cpp/src/net.hpp cpp/src/sim.hpp cpp/src/json.hpp cpp/src/ads.hpp cpp/src/sha256.hpp cpp/src/steamweb.hpp cpp/src/admin.hpp ./
 RUN g++ -std=c++20 -O2 -Wall -Wextra -o /underlands-server server.cpp
 
 FROM alpine:3.21

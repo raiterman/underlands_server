@@ -119,7 +119,8 @@ inline int fdiv(double v) { return int(std::floor(v/T)); }
 using Map = std::vector<unsigned char>;
 struct Tree { int k; double end; int n; bool mixed; };
 struct Drop { int id, item, n; double x, y, from, born; };
-struct Profile { std::map<int,int> inv; int gems = 0; double seen = 0; int lv = 1, xp = 0; std::string name; std::map<std::string,int> worn; };
+struct Profile { std::map<int,int> inv; int gems = 0; double seen = 0; int lv = 1, xp = 0; std::string name, nick = ""; std::map<std::string,int> worn; bool mod = false; double mute = 0;   // nick = name fixed by the admin
+  bool blank() const { return !gems && inv.empty() && lv < 2 && !xp && nick.empty() && !mod && !mute; } };
 using Profiles = std::map<std::string, std::shared_ptr<Profile>>;
 inline int xpNeed(int lv) { return 50*(lv*lv+2); }   // to get from this level to the next
 struct Player { int id; std::string token, name, flag; std::shared_ptr<Profile> prof; double x, y, cool = 0, talk = 0, told = 0; J s = J(); bool moved = false; };
@@ -129,6 +130,13 @@ inline bool goodToken(const std::string& t) { if (t.size() < 16 || t.size() > 64
 inline std::string newToken() { static std::random_device rd; std::string s; char b[9]; for (int i = 0; i < 4; i++) { snprintf(b, 9, "%08x", unsigned(rd())); s += b; } return s; }
 inline J bagJ(const std::map<int,int>& m) { J o = J::obj(); for (auto& [k, n] : m) o.set(std::to_string(k), n); return o; }
 inline J wornJ(const std::map<std::string,int>& m) { J o = J::obj(); for (auto& [k, n] : m) o.set(k, n); return o; }
+
+// puts something from the store into a bag; returns why it cannot, or nothing
+inline std::string deliver(Profile& p, const Offer& o, Env& env, std::map<int,int>& got) {
+  auto have = [&](int k) { auto i = p.inv.find(k); return i == p.inv.end() ? 0 : i->second; }; auto give = [&](int k, int n) { p.inv[k] = std::min(MAX, have(k)+n); got[k] += n; if (const char* w = k > GEAR ? item(k)->wear : nullptr) p.worn[w] = k; };
+  if (o.item && item(o.item)->wear && have(o.item)) return "You already own this item"; if (o.item && have(o.item)+o.count > MAX) return "Your inventory is full";
+  if (o.item) give(o.item, o.count); else for (int n = 0; n < o.seeds; n++) { static const int L[] = {1,2,5,7,8}; give(SEED+L[std::min(4, int(env.rand()*5))], 1); }
+  if (o.rareItem && !have(o.rareItem) && env.rand() < o.rareChance) give(o.rareItem, 1); return ""; }
 
 class World {
  public:
@@ -190,12 +198,18 @@ class World {
     if (!ownerToken.empty()) m.set("owner", ownerName); if (via >= 0) m.set("at", J::list({p.x, p.y}));
     J gs = J::arr(), ts = J::arr(), ss = J::arr(); for (auto& g : gates) gs.push(gateMsg(g.first)); for (auto& u : tunes) ts.push(tuneMsg(u.first)); for (auto& q : spins) ss.push(J::obj({{"key",q.first}, {"n",q.second.n}})); m.set("gates", gs); m.set("tunes", ts); m.set("spins", ss);
     for (int k : map) a.push(k); for (int k : bg) b.push(k); for (auto& t : trees) tr.push(treeMsg(t.first)); for (auto& q : atms) am.push(atmMsg(q.first)); for (auto& d : drops) dr.push(dropJ(d.second)); for (auto& q : players) pl.push(pub(q.second));
-    m.set("map", a); m.set("bg", b); m.set("trees", tr); m.set("atms", am); m.set("drops", dr); m.set("players", pl); m.set("inv", bagJ(prof->inv)); m.set("gems", prof->gems); m.set("lv", prof->lv); m.set("xp", prof->xp); m.set("need", xpNeed(prof->lv)); m.set("wear", wornJ(prof->worn));
+    m.set("map", a); m.set("bg", b); m.set("trees", tr); m.set("atms", am); m.set("drops", dr); m.set("players", pl); m.set("inv", bagJ(prof->inv)); m.set("gems", prof->gems); m.set("mod", prof->mod); m.set("lv", prof->lv); m.set("xp", prof->xp); m.set("need", xpNeed(prof->lv)); m.set("wear", wornJ(prof->worn));
     players.emplace(id, std::move(p)); env.send(id, m); dirty = true;
     for (auto& f : access) if (f.token == token) f.name = nm;
     if (!ownerToken.empty()) { if (ownerToken == token) ownerName = nm; tellFriends(); }
   }
-  void leave(int id) { auto it = players.find(id); if (it == players.end()) return; endTrade(id, it->second.name+" left, trade cancelled"); asks.erase(id); std::erase_if(asks, [id](auto& a) { return a.second.to == id; }); auto& p = it->second; if (!p.prof->gems && p.prof->inv.empty() && p.prof->lv < 2 && !p.prof->xp) profiles.erase(p.token); players.erase(it); cast(J::obj({{"t","leave"}, {"id",id}})); tellFriends(); }
+  void leave(int id) { auto it = players.find(id); if (it == players.end()) return; endTrade(id, it->second.name+" left, trade cancelled"); asks.erase(id); std::erase_if(asks, [id](auto& a) { return a.second.to == id; }); auto& p = it->second; if (p.prof->blank()) profiles.erase(p.token); players.erase(it); cast(J::obj({{"t","leave"}, {"id",id}})); tellFriends(); }
+
+  std::map<std::string, double> kicked;   // who may not come back in until when
+  // after something outside this world changed a player
+  void refresh(int id) { auto it = players.find(id); if (it == players.end()) return; wear(it->second); bag(it->second); }
+  void rename(int id, const std::string& n) { auto it = players.find(id); if (it != players.end()) { it->second.name = n; cast(J::obj({{"t","nick"}, {"id",id}, {"name",n}})); } }
+  void modded(int id) { auto it = players.find(id); if (it != players.end()) cast(J::obj({{"t","mod"}, {"id",id}, {"on",it->second.prof->mod}})); }
 
   void handle(int id, const J& m) {
     auto it = players.find(id); if (it == players.end()) return; Player& p = it->second; const std::string& t = m["t"].s; auto& inv = p.prof->inv; const double now = env.now();
@@ -206,23 +220,13 @@ class World {
       p.x = x; p.y = y; p.s = J::list({x, y, s[2].n, s[3].n, int(s[4].yes()), int(s[5].yes()), ok ? a : "", std::clamp(s[7].n, -90., 90.), s[8].n}); p.moved = true;
     } else if (t == "flag") { if (m["flag"].s == "az" || m["flag"].s == "tr") { p.flag = m["flag"].s; cast(J::obj({{"t","flag"}, {"id",id}, {"flag",p.flag}})); } }
     else if (t == "chat") {
-      if (m["s"].t != J::Str || now < p.talk) return; std::string s = clean(m["s"].s, 90); if (s.empty()) return;
+      if (m["s"].t != J::Str || now < p.talk) return; std::string s = clean(m["s"].s, 90); if (s.empty()) return; if (p.prof->mute > now) return say(p, "You are muted for "+std::to_string(int((p.prof->mute-now)/60000)+1)+" more minutes");
       p.talk = now+700; cast(J::obj({{"t","chat"}, {"id",id}, {"name",p.name}, {"s",s}}));
     } else if (t == "buy") {
       const Offer* o = nullptr; for (auto& q : SHOP) if (m["id"].s == q.id) o = &q; if (!o) return;
-      const char* gear = o->item ? item(o->item)->wear : nullptr;
-      if (gear && inv.count(o->item)) return say(p, "You already own this item");
-      if (o->item && count(p, o->item)+o->count > MAX) return say(p, "Your inventory is full");
       if (p.prof->gems < o->price) return say(p, std::to_string(o->price-p.prof->gems)+" more gems needed");
-      p.prof->gems -= o->price; std::map<int,int> got; auto give = [&](int k, int n) { inv[k] = std::min(MAX, count(p, k)+n); got[k] += n; };
-      if (o->item) give(o->item, o->count); else for (int n = 0; n < o->seeds; n++) { static const int L[] = {1,2,5,7,8}; give(SEED+L[pick(5)], 1); }
-      if (gear) { p.prof->worn[gear] = o->item; wear(p); }
-      if (o->rareItem && !inv.count(o->rareItem) && env.rand() < o->rareChance) {
-        give(o->rareItem, 1);
-        if (const char* rw = item(o->rareItem)->wear) { p.prof->worn[rw] = o->rareItem; wear(p); }
-        say(p, std::string("VERY RARE! You got ")+item(o->rareItem)->name+"!");
-      }
-      bag(p); env.send(id, J::obj({{"t","bought"}, {"got",bagJ(got)}}));
+      std::map<int,int> got; const std::string why = deliver(*p.prof, *o, env, got); if (!why.empty()) return say(p, why); p.prof->gems -= o->price; wear(p); bag(p);
+      if (got.count(o->rareItem)) say(p, std::string("VERY RARE! You got ")+item(o->rareItem)->name+"!"); env.send(id, J::obj({{"t","bought"}, {"got",bagJ(got)}}));
     } else if (t == "wear") {
       int k = m["item"].i(); if (!isItem(k) || !item(k) || !item(k)->wear || !inv.count(k)) return; auto& w = p.prof->worn; const char* slot = item(k)->wear;
       if (w.count(slot) && w[slot] == k) w.erase(slot); else w[slot] = k; wear(p);
@@ -346,7 +350,7 @@ class World {
   void say(const Player& p, const std::string& s) { env.send(p.id, J::obj({{"t","msg"}, {"s",s}})); }
   J treeMsg(int key) { auto it = trees.find(key); if (it == trees.end()) return J::obj({{"t","tree"}, {"key",key}, {"k",0}}); auto& t = it->second; return J::obj({{"t","tree"}, {"key",key}, {"k",t.k}, {"n",t.n}, {"mixed",t.mixed}, {"rem",std::max(0., t.end-env.now())}, {"total",item(t.k)->grow*1000}}); }
   J atmMsg(int key) { auto it = atms.find(key); if (it == atms.end()) return J::obj({{"t","atm"}, {"key",key}, {"rem",-1}}); return J::obj({{"t","atm"}, {"key",key}, {"rem",std::max(0., it->second-env.now())}}); }
-  static J pub(const Player& p) { return J::obj({{"id",p.id}, {"name",p.name}, {"flag",p.flag}, {"s",p.s}, {"wear",wornJ(p.prof->worn)}, {"lv",p.prof->lv}}); }
+  static J pub(const Player& p) { return J::obj({{"id",p.id}, {"name",p.name}, {"flag",p.flag}, {"s",p.s}, {"wear",wornJ(p.prof->worn)}, {"lv",p.prof->lv}, {"mod",p.prof->mod}}); }
   void wear(const Player& p) { dirty = true; cast(J::obj({{"t","wear"}, {"id",p.id}, {"wear",wornJ(p.prof->worn)}})); }
   void bag(Player& p) { auto& w = p.prof->worn; bool off = false; for (auto it = w.begin(); it != w.end();) if (!p.prof->inv.count(it->second)) { it = w.erase(it); off = true; } else ++it; if (off) wear(p); dirty = true; env.send(p.id, J::obj({{"t","inv"}, {"inv",bagJ(p.prof->inv)}, {"gems",p.prof->gems}, {"lv",p.prof->lv}, {"xp",p.prof->xp}, {"need",xpNeed(p.prof->lv)}})); }
   void learn(Player& p, int n) { auto& q = *p.prof; const int was = q.lv; q.xp += n; while (q.xp >= xpNeed(q.lv)) { q.xp -= xpNeed(q.lv); q.lv++; q.gems += q.lv*50; } dirty = true;
@@ -423,17 +427,17 @@ inline bool oldWorlds(const J& save) { const int n = OLD_W*OLD_H; if (World::pac
 // Everything outside a single world: who is connected, which worlds exist, shared profiles.
 class Hub {
  public:
-  struct Conn { std::string token, name, flag; World* world = nullptr; };
-  Env env; Profiles profiles; std::map<std::string, std::unique_ptr<World>> worlds; std::map<int, Conn> conns; bool changed = false; int adGems = 0; std::map<std::string, double> paid; struct Order { std::string token; int gems, cents; bool done; double at; }; std::map<std::string, Order> orders;   // adGems > 0: watching a video pays; paid = transactions already counted
+  struct Conn { std::string token, name, flag; World* world = nullptr; std::string real = ""; };   // real = name before the admin fixed one
+  Env env; Profiles profiles; std::map<std::string, std::unique_ptr<World>> worlds; std::map<int, Conn> conns; bool changed = false; int adGems = 0; std::map<std::string, double> paid; struct Order { std::string token; int gems, cents; bool done; double at; }; std::map<std::string, Order> orders; std::vector<J> log;   // log = what the admin did, newest first   // adGems > 0: watching a video pays; paid = transactions already counted
   Hub(Env e, const J& save = J()) : env(std::move(e)) {
-    for (auto& [t, v] : save["profiles"].o) { auto p = std::make_shared<Profile>(); p->gems = v["gems"].i(); p->seen = v["seen"].num(); p->lv = std::clamp(v["lv"].i(1), 1, 1000); p->xp = std::max(0, v["xp"].i()); p->name = v["name"].s; for (auto& [k, n] : v["inv"].o) { int id = atoi(k.c_str()); if (isItem(id) && n.i() > 0) p->inv[id] = std::min(MAX, n.i()); } for (auto& [k, n] : v["worn"].o) if (n.i() > GEAR && isItem(n.i()) && k == item(n.i())->wear) p->worn[k] = n.i(); profiles[t] = p; }
-    for (auto& [t, v] : save["paid"].o) paid[t] = v.num(); for (auto& [t, v] : save["orders"].o) orders[t] = {v["who"].s, v["gems"].i(), v["cents"].i(), v["done"].yes(), v["at"].num()};
+    for (auto& [t, v] : save["profiles"].o) { auto p = std::make_shared<Profile>(); p->gems = v["gems"].i(); p->seen = v["seen"].num(); p->lv = std::clamp(v["lv"].i(1), 1, 1000); p->xp = std::max(0, v["xp"].i()); p->name = v["name"].s; p->nick = World::clean(v["nick"].s, 20); p->mod = v["mod"].yes(); p->mute = v["mute"].num(); for (auto& [k, n] : v["inv"].o) { int id = atoi(k.c_str()); if (isItem(id) && n.i() > 0) p->inv[id] = std::min(MAX, n.i()); } for (auto& [k, n] : v["worn"].o) if (n.i() > GEAR && isItem(n.i()) && k == item(n.i())->wear) p->worn[k] = n.i(); profiles[t] = p; }
+    for (auto& [t, v] : save["paid"].o) paid[t] = v.num(); for (auto& [t, v] : save["orders"].o) orders[t] = {v["who"].s, v["gems"].i(), v["cents"].i(), v["done"].yes(), v["at"].num()}; for (auto& q : save["log"].a) log.push_back(q);
     if (save["worlds"]) for (auto& [n, w] : save["worlds"].o) worlds[n] = std::make_unique<World>(env, profiles, n, w); else if (save["map"]) worlds["START"] = std::make_unique<World>(env, profiles, "START", save);
   }
   Hub(const Hub&) = delete;
   bool dirty() const { if (changed) return true; for (auto& w : worlds) if (w.second->dirty) return true; return false; }
   void saved() { changed = false; for (auto& w : worlds) w.second->dirty = false; }
-  J save() const { J p = J::obj(), w = J::obj(); for (auto& [t, v] : profiles) p.o.push_back({t, J::obj({{"inv",bagJ(v->inv)}, {"gems",v->gems}, {"seen",v->seen}, {"worn",wornJ(v->worn)}, {"lv",v->lv}, {"xp",v->xp}, {"name",v->name}})}); for (auto& [n, v] : worlds) if (v->touched) w.o.push_back({n, v->save()}); J d = J::obj(); for (auto& [t, v] : paid) d.o.push_back({t, v}); J r = J::obj(); for (auto& [t, v] : orders) r.o.push_back({t, J::obj({{"who",v.token}, {"gems",v.gems}, {"cents",v.cents}, {"done",v.done}, {"at",v.at}})}); return J::obj({{"profiles",p}, {"worlds",w}, {"paid",d}, {"orders",r}}); }
+  J save() const { J p = J::obj(), w = J::obj(); for (auto& [t, v] : profiles) p.o.push_back({t, J::obj({{"inv",bagJ(v->inv)}, {"gems",v->gems}, {"seen",v->seen}, {"worn",wornJ(v->worn)}, {"lv",v->lv}, {"xp",v->xp}, {"name",v->name}, {"nick",v->nick}, {"mod",v->mod}, {"mute",v->mute}})}); for (auto& [n, v] : worlds) if (v->touched) w.o.push_back({n, v->save()}); J d = J::obj(); for (auto& [t, v] : paid) d.o.push_back({t, v}); J r = J::obj(); for (auto& [t, v] : orders) r.o.push_back({t, J::obj({{"who",v.token}, {"gems",v.gems}, {"cents",v.cents}, {"done",v.done}, {"at",v.at}})}); return J::obj({{"profiles",p}, {"worlds",w}, {"paid",d}, {"orders",r}, {"log",[&] { J l = J::arr(); for (auto& q : log) l.push(q); return l; }()}}); }
   // the name the ad network knows a player by; the token itself must never leave the game
   static std::string adId(const std::string& token) { return sha::hex(sha::raw("ad:"+token)).substr(0, 32); }
   bool reward(const std::string& id, const std::string& tx) {
@@ -453,8 +457,8 @@ class Hub {
     // the same game coming back (dropped line, or restarted for an update) replaces its old connection
     else if (m["back"].yes() && goodToken(token)) for (auto& c : conns) if (c.second.token == token) { const int gone = c.first; leave(gone); break; }
     std::set<std::string> names; bool taken = false; for (auto& c : conns) { names.insert(c.second.name); taken |= c.second.token == token; }
-    if (taken || !goodToken(token)) token = newToken(); std::string base = steam.empty() ? "Guest" : World::clean(nick, 20); if (base.empty()) base = "Player"; std::string name = base; for (int n = 2; names.count(name); n++) name = base+std::to_string(n);
-    conns[id] = {token, name, m["flag"].s}; J o = J::obj({{"t","hello"}, {"token",steam.empty() ? token : ""}, {"name",name}, {"steam",!steam.empty()}}); auto p = profiles.find(token); const Profile q = p == profiles.end() ? Profile() : *p->second; o.set("lv", q.lv); o.set("xp", q.xp); o.set("need", xpNeed(q.lv)); o.set("gems", q.gems);
+    if (taken || !goodToken(token)) token = newToken(); std::string base = steam.empty() ? "Guest" : World::clean(nick, 20); if (base.empty()) base = "Player"; auto own = profiles.find(token); if (own != profiles.end() && !own->second->nick.empty()) base = own->second->nick; std::string name = base; for (int n = 2; names.count(name); n++) name = base+std::to_string(n);
+    std::string real = steam.empty() ? "Guest" : World::clean(nick, 20); if (real.empty()) real = "Player"; conns[id] = {token, name, m["flag"].s, nullptr, real}; J o = J::obj({{"t","hello"}, {"token",steam.empty() ? token : ""}, {"name",name}, {"steam",!steam.empty()}}); auto p = profiles.find(token); const Profile q = p == profiles.end() ? Profile() : *p->second; o.set("mod", q.mod); o.set("lv", q.lv); o.set("xp", q.xp); o.set("need", xpNeed(q.lv)); o.set("gems", q.gems);
     env.send(id, o); env.send(id, catalogJ()); if (adGems > 0) env.send(id, J::obj({{"t","ad"}, {"id",adId(token)}, {"n",adGems}})); return lobby(id); }
   // Gem packs paid through Steam. An order is written down before Steam hears of it and pays out once.
   std::string order(int id, const Pack& k) { auto c = conns.find(id); if (c == conns.end() || !isSteam(c->second.token)) return ""; const double now = env.now(); std::erase_if(orders, [&](auto& o) { return !o.second.done && now-o.second.at > 7*864e5; }); int open = 0; for (auto& o : orders) open += !o.second.done && o.second.token == c->second.token && now-o.second.at < 36e5; if (open >= 5) return "";
@@ -468,13 +472,62 @@ class Hub {
     if (t == "enter") return enter(id, m["w"].s, "");
     if (t == "go") { if (!c.world) return; const std::string to = c.world->go(id, m); if (to.empty()) return; const size_t q = to.find(':'); return enter(id, to.substr(0, q), to.substr(q+1)); }
     if (t == "exit" || t == "lobby") { if (t == "exit") out(id); return lobby(id); }
+    if (t == "mod") return police(id, m);
     if (t == "flag") c.flag = m["flag"].s;
     if (c.world) c.world->handle(id, m);
   }
  private:
+  static std::string low(std::string s) { for (char& c : s) if (c >= 'A' && c <= 'Z') c += 32; return s; }
+  static std::string keyOf(const std::string& token) { return sha::hex(sha::raw("admin:"+token)).substr(0, 24); }
+  std::string tokenOf(const std::string& key) const { if (key.size() == 24) { for (auto& [t, p] : profiles) if (keyOf(t) == key) return t; for (auto& [n, c] : conns) if (keyOf(c.token) == key) return c.token; } return ""; }
+  Profile& profileOf(const std::string& token) { auto& p = profiles[token]; if (!p) p = std::make_shared<Profile>(); return *p; }
+  int connOf(const std::string& token) const { for (auto& [n, c] : conns) if (c.token == token) return n; return 0; }
+  std::string nameOf(const std::string& token) const { if (const int n = connOf(token)) return conns.at(n).name; auto p = profiles.find(token); return p == profiles.end() || (p->second->nick.empty() && p->second->name.empty()) ? "Guest" : p->second->nick.empty() ? p->second->name : p->second->nick; }
+  void note(const std::string& s) { log.insert(log.begin(), J::obj({{"at",env.now()}, {"s",s}})); if (log.size() > 200) log.resize(200); changed = true; }
+  // shows a player at once what the admin changed
+  void show(const std::string& token) { changed = true; const int id = connOf(token); if (!id) return; Conn& c = conns.at(id); const Profile& p = profileOf(token); if (c.world) c.world->refresh(id); else env.send(id, J::obj({{"t","inv"}, {"inv",bagJ(p.inv)}, {"gems",p.gems}, {"lv",p.lv}, {"xp",p.xp}, {"need",xpNeed(p.lv)}})); }
+  J rowOf(const std::string& token) const { auto it = profiles.find(token); const Profile p = it == profiles.end() ? Profile() : *it->second; const int id = connOf(token); return J::obj({{"key",keyOf(token)}, {"name",nameOf(token)}, {"on",id != 0}, {"world",id && conns.at(id).world ? conns.at(id).world->name : ""}, {"lv",p.lv}, {"xp",p.xp}, {"need",xpNeed(p.lv)}, {"gems",p.gems}, {"seen",p.seen}, {"mod",p.mod}, {"steam",isSteam(token) ? token.substr(6) : ""}}); }
+  // /kick and /mute, only inside the moderator's own world and never against another moderator
+  void police(int id, const J& m) {
+    Conn& c = conns.at(id); auto me = profiles.find(c.token); if (!c.world || me == profiles.end() || !me->second->mod) return; auto say = [&](int n, const std::string& s) { env.send(n, J::obj({{"t","msg"}, {"s",s}})); }; const std::string who = low(m["name"].s), &a = m["a"].s; int to = 0; for (auto& [n, q] : c.world->players) if (low(q.name) == who) to = n;
+    if (!to) return say(id, "Nobody here has that name"); Conn& o = conns.at(to); Profile& p = profileOf(o.token); if (to == id || p.mod) return say(id, "You cannot do that to a moderator");
+    if (a == "kick") { const std::string w = c.world->name, n = o.name; c.world->kicked[o.token] = env.now()+6e5; env.send(to, J::obj({{"t","kicked"}})); out(to); lobby(to); say(to, "A moderator removed you from this world"); say(id, n+" was kicked for 10 minutes"); note("Moderatör "+c.name+", "+n+" oyuncusunu "+w+" dünyasından attı"); }
+    else if (a == "mute") { const int k = std::clamp(m["min"].i(10), 1, 1440); p.mute = env.now()+k*6e4; say(to, "A moderator muted you for "+std::to_string(k)+" minutes"); say(id, o.name+" was muted for "+std::to_string(k)+" minutes"); note("Moderatör "+c.name+", "+o.name+" oyuncusunu "+std::to_string(k)+" dakika susturdu"); }
+    else if (a == "unmute") { p.mute = 0; changed = true; say(to, "You can chat again"); say(id, o.name+" can chat again"); } }
+ public:
+  // ---- the admin panel; every change returns why it was refused, or nothing ----
+  J adminMeta() const { J i = J::arr(), k = J::arr(); for (auto& q : ITEMS) { if (isItem(q.id)) i.push(J::obj({{"id",q.id}, {"name",q.name}, {"wear",q.wear != nullptr}})); if (isItem(SEED+q.id) && q.id < SEED) i.push(J::obj({{"id",SEED+q.id}, {"name",std::string(q.name)+" Seed"}, {"wear",false}})); } std::sort(i.a.begin(), i.a.end(), [](const J& a, const J& b) { return a["name"].s < b["name"].s; });
+    for (auto& q : PACKS) k.push(J::obj({{"id",q.id}, {"name",std::string(q.name)+": "+std::to_string(q.gems)+" gem"}})); for (auto& q : SHOP) k.push(J::obj({{"id",q.id}, {"name",q.item ? std::to_string(q.count)+"x "+item(q.item)->name : std::to_string(q.seeds)+"x Seed Pack"}})); return J::obj({{"items",i}, {"packs",k}}); }
+  J adminList(const std::string& q, const std::string& filter) const {
+    std::set<std::string> all; for (auto& p : profiles) all.insert(p.first); std::map<std::string, const World*> live; for (auto& c : conns) { all.insert(c.second.token); live[c.second.token] = c.second.world; } struct Row { const std::string* t; bool on; double seen; }; std::vector<Row> l; const std::string want = low(q);
+    for (auto& t : all) { auto o = live.find(t); auto p = profiles.find(t); const bool on = o != live.end(); if ((filter == "on" && !on) || (filter == "mod" && (p == profiles.end() || !p->second->mod))) continue; if (!want.empty() && low(nameOf(t)).find(want) == std::string::npos && !(on && o->second && low(o->second->name).find(want) != std::string::npos) && !(isSteam(t) && t.substr(6) == q)) continue; l.push_back({&t, on, p == profiles.end() ? 0 : p->second->seen}); }
+    std::stable_sort(l.begin(), l.end(), [](const Row& a, const Row& b) { return a.on != b.on ? a.on : a.seen > b.seen; }); J a = J::arr(), g = J::arr(); for (auto& r : l) { if (a.a.size() >= 200) break; a.push(rowOf(*r.t)); } for (size_t i = 0; i < log.size() && i < 30; i++) g.push(log[i]);
+    return J::obj({{"list",a}, {"found",int(l.size())}, {"total",int(all.size())}, {"online",int(conns.size())}, {"log",g}}); }
+  J adminPlayer(const std::string& key) const { const std::string t = tokenOf(key); if (t.empty()) return J(); J o = rowOf(t), w = J::arr(), r = J::arr(); auto it = profiles.find(t); const Profile p = it == profiles.end() ? Profile() : *it->second; for (auto& [n, q] : worlds) if (q->ownerToken == t) w.push(n); for (auto& [n, q] : orders) if (q.done && q.token == t) r.push(J::obj({{"gems",q.gems}, {"cents",q.cents}, {"at",q.at}}));
+    o.set("nick", p.nick); o.set("mute", std::max(0, int(std::ceil((p.mute-env.now())/6e4)))); o.set("inv", bagJ(p.inv)); o.set("worn", wornJ(p.worn)); o.set("worlds", w); o.set("orders", r); return o; }
+  std::string adminEdit(const std::string& key, const J& s) {
+    const std::string t = tokenOf(key); if (t.empty()) return "Oyuncu bulunamadı"; if (s.t != J::Obj) return "Geçersiz istek"; Profile q = profileOf(t); const std::string was = nameOf(t); std::string what; auto said = [&](const std::string& w) { what += (what.empty() ? "" : ", ")+w; };
+    auto whole = [&](const char* k, int lo, int hi, int& out) { const J& v = s[k]; if (v.t == J::Nul) return true; if (!v.isInt() || v.i() < lo || v.i() > hi) return false; out = v.i(); said(std::string(k)+" "+std::to_string(out)); return true; }; int mute = -1;
+    if (!whole("lv", 1, 1000, q.lv)) return "Seviye 1 ile 1000 arasında olmalı"; if (!whole("xp", 0, 2000000000, q.xp)) return "XP geçersiz"; if (q.xp >= xpNeed(q.lv)) return "Bu seviyede XP en fazla "+std::to_string(xpNeed(q.lv)-1)+" olabilir"; if (!whole("gems", 0, 2000000000, q.gems)) return "Gem 0 ile 2 milyar arasında olmalı"; if (!whole("mute", 0, 525600, mute)) return "Susturma süresi geçersiz"; if (mute >= 0) q.mute = mute ? env.now()+mute*6e4 : 0;
+    if (s["nick"].t != J::Nul) { if (s["nick"].t != J::Str) return "İsim geçersiz"; q.nick = World::clean(s["nick"].s, 20); for (auto& [n, p] : profiles) if (n != t && !q.nick.empty() && low(p->nick) == low(q.nick)) return "Bu isim başka bir oyuncuya sabitlenmiş"; said("isim "+(q.nick.empty() ? std::string("serbest") : q.nick)); }
+    if (s["mod"].t != J::Nul) { if (s["mod"].t != J::Bool) return "Geçersiz istek"; q.mod = s["mod"].yes(); said(q.mod ? "moderatör yapıldı" : "moderatörlük alındı"); }
+    for (auto& [k, v] : s["inv"].o) { const int id = atoi(k.c_str()); if (!isItem(id) || !v.isInt() || v.i() < 0 || v.i() > MAX) return "Eşya adedi 0 ile 200 arasında olmalı"; if (v.i()) q.inv[id] = v.i(); else q.inv.erase(id); said(std::string(item(isSeed(id) ? id-SEED : id)->name)+(isSeed(id) ? " Seed " : " ")+std::to_string(v.i())); }
+    for (auto& [k, v] : s["worn"].o) { const int id = atoi(k.c_str()); if (id <= GEAR || !isItem(id)) return "Bu eşya giyilemez"; const char* w = item(id)->wear; if (v.yes()) q.worn[w] = id; else if (auto o = q.worn.find(w); o != q.worn.end() && o->second == id) q.worn.erase(o); said(std::string(item(id)->name)+(v.yes() ? " giydirildi" : " çıkarıldı")); }
+    std::erase_if(q.worn, [&](auto& w) { return !q.inv.count(w.second); }); if (what.empty()) return "Değişen bir şey yok"; Profile& p = profileOf(t); const bool mod = p.mod != q.mod, name = p.nick != q.nick; p = q; note(was+": "+what);
+    if (const int id = connOf(t)) { Conn& c = conns.at(id); if (name) { std::set<std::string> used; for (auto& [n, o] : conns) if (n != id) used.insert(o.name); const std::string base = !q.nick.empty() ? q.nick : isSteam(t) ? c.real : "Guest"; std::string n = base; for (int k = 2; used.count(n); k++) n = base+std::to_string(k); c.name = n; if (c.world) c.world->rename(id, n); else env.send(id, J::obj({{"t","nick"}, {"id",0}, {"name",n}})); } if (mod) { if (c.world) c.world->modded(id); env.send(id, J::obj({{"t","msg"}, {"s",q.mod ? "You are now a moderator" : "You are no longer a moderator"}})); } }
+    show(t); return ""; }
+  std::string adminGems(const std::string& key, const J& n) { const std::string t = tokenOf(key); if (t.empty()) return "Oyuncu bulunamadı"; if (!n.isInt() || n.i() < 1 || n.i() > 100000000) return "Miktar 1 ile 100 milyon arasında olmalı"; Profile& p = profileOf(t); if (p.gems > 2000000000-n.i()) return "Oyuncunun gem sınırı aşılıyor"; p.gems += n.i(); note(nameOf(t)+": "+std::to_string(n.i())+" gem yollandı"); show(t); if (const int id = connOf(t)) env.send(id, J::obj({{"t","gift"}, {"n",n.i()}, {"gems",p.gems}})); return ""; }
+  // arrives exactly like a purchase, without taking gems or money
+  std::string adminPack(const std::string& key, const std::string& pack) {
+    const std::string t = tokenOf(key); if (t.empty()) return "Oyuncu bulunamadı"; Profile& p = profileOf(t); const int id = connOf(t);
+    for (auto& k : PACKS) if (pack == k.id) { if (p.gems > 2000000000-k.gems) return "Oyuncunun gem sınırı aşılıyor"; p.gems += k.gems; note(nameOf(t)+": "+k.name+" paketi verildi"); show(t); if (id) env.send(id, J::obj({{"t","packpaid"}, {"n",k.gems}, {"gems",p.gems}})); return ""; }
+    for (auto& k : SHOP) if (pack == k.id) { std::map<int,int> got; if (!deliver(p, k, env, got).empty()) return k.item && item(k.item)->wear ? "Oyuncuda bu eşya zaten var" : "Oyuncunun envanterinde yer yok"; note(nameOf(t)+": "+(k.item ? std::to_string(k.count)+"x "+item(k.item)->name : "Seed Pack")+" paketi verildi"); show(t); if (id) env.send(id, J::obj({{"t","bought"}, {"got",bagJ(got)}})); return ""; }
+    return "Paket bulunamadı"; }
+ private:
   void enter(int id, std::string n, const std::string& door) { Conn& c = conns.at(id); bool ok = !n.empty() && n.size() <= 16; for (char& q : n) { if (q >= 'a' && q <= 'z') q -= 32; if (!((q >= 'A' && q <= 'Z') || (q >= '0' && q <= '9'))) ok = false; }
       if (!ok) return env.send(id, J::obj({{"t","msg"}, {"s","World names can only use letters and numbers"}}));
       if (!worlds.count(n) && worlds.size() >= 200) return env.send(id, J::obj({{"t","msg"}, {"s","The server has no room for a new world"}}));
+      if (auto k = worlds.find(n); k != worlds.end()) if (auto q = k->second->kicked.find(c.token); q != k->second->kicked.end()) { if (q->second > env.now()) { out(id); env.send(id, J::obj({{"t","kicked"}})); lobby(id); return env.send(id, J::obj({{"t","msg"}, {"s","A moderator removed you from this world, try again later"}})); } k->second->kicked.erase(q); }
       out(id); auto& w = worlds[n]; if (!w) w = std::make_unique<World>(env, profiles, n); c.world = w.get(); return w->join(id, c.token, c.flag, c.name, door); }
   void out(int id) { auto it = conns.find(id); if (it == conns.end() || !it->second.world) return; World* w = it->second.world; it->second.world = nullptr; w->leave(id); changed |= w->dirty; if (w->players.empty() && !w->touched) worlds.erase(w->name); }
   void lobby(int id) { std::vector<World*> l; for (auto& w : worlds) if (!w.second->players.empty() || w.first == "START") l.push_back(w.second.get()); std::stable_sort(l.begin(), l.end(), [](World* a, World* b) { return a->players.size() > b->players.size(); });
