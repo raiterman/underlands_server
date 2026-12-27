@@ -26,6 +26,7 @@ inline bool redPocket(int n) { static const std::set<int> R{1,3,5,7,9,12,14,16,1
 
 // hp = punches, grow = seconds, gem = most gems one break can give, c = [main, dark, light]
 struct Item { int id; const char* name; const char* img; int hp, grow, gem; unsigned c[3]; const char* info = ""; bool bg = false, lock = false; const char* wear = nullptr; int rare = 0; };
+#include "luxury_data.hpp"
 inline const Item ITEMS[] = {
   {1,"Dirt","dirt",3,120,6,{0xad6020,0x8c401c,0xc88830}}, {2,"Rock","stone",5,200,10,{0x747c87,0x5c646f,0xa4acb4}}, {3,"Wood","wood",4,480,18,{0xbd8240,0x5a3413,0xdba45c}},
   {4,"Bedrock","bedrock",NEVER,0,0,{}}, {5,"Sand","sand",2,280,10,{0xe2be6c,0xb08440,0xf6dc94}}, {6,"Brick","brick",5,600,24,{0xb8463a,0x8a2c24,0xcdb8a4}},
@@ -120,10 +121,11 @@ inline const Item ITEMS[] = {
   {275,"Ninja Mask",0,0,0,0,{},"Stealthy dark shinobi face mask.",false,false,"face",115},
   {276,"Golden Monocle",0,0,0,0,{},"Distinguished golden monocle.",false,false,"face",145},
   {277,"Heart Glasses",0,0,0,0,{},"Stylish rose-tinted heart frames.",false,false,"face",135},
+LUXURY_ITEMS_LIST
 };
 #include "blocks_data.hpp"
 inline const std::vector<const Item*>& allItems() { static const auto all = [] { std::vector<const Item*> v; for (auto& i : ITEMS) v.push_back(&i); for (auto& i : BLOCKS) v.push_back(&i); return v; }(); return all; }
-inline const Item* item(int k) { static const auto tab = [] { std::vector<const Item*> v(BLOCK+SEED+1); for (auto* i : allItems()) v[i->id] = i; return v; }(); return k > 0 && k < int(tab.size()) ? tab[k] : nullptr; }
+inline const Item* item(int k) { static const auto tab = [] { int mx = BLOCK+SEED; for (auto* i : allItems()) mx = std::max(mx, i->id); std::vector<const Item*> v(mx+1); for (auto* i : allItems()) v[i->id] = i; return v; }(); return k > 0 && k < int(tab.size()) ? tab[k] : nullptr; }
 inline const int RECIPES[][3] = {{1,2,5},{1,5,7},{1,7,8},{2,7,3},{2,5,6},{5,8,10},{2,10,9},{5,6,11},{9,11,12},{5,9,14},{2,9,15},{11,14,16},{5,18,14}};
 inline const std::vector<std::array<int, 3>>& recipes() { static const auto all = [] { std::vector<std::array<int, 3>> v; for (auto& q : RECIPES) v.push_back({q[0], q[1], q[2]}); for (auto& q : BLOCK_MIXES) v.push_back({q[0], q[1], q[2]}); return v; }(); return all; }
 struct Offer { const char *id, *cat; int price, item, count, seeds = 0, rareItem = 0; double rareChance = 0; };
@@ -147,6 +149,7 @@ inline const Offer SHOP[] = {
   {"jacket_black","wear",1800,259,1},{"varsity_red","wear",2100,260,1},{"cyber_suit","wear",5200,261,1},{"ninja_gi","wear",4200,262,1},{"knight_armor","wear",16000,263,1},{"demon_armor","wear",20000,264,1},{"wizard_robe","wear",5800,265,1},{"kimono_sakura","wear",6500,266,1},{"mint_sweater","wear",1600,267,1},{"emerald_tunic","wear",2400,268,1},
   {"cargo_black","wear",1400,269,1},{"ninja_pants","wear",3400,270,1},{"knight_pants","wear",11000,271,1},{"cyber_shoes","wear",4800,272,1},{"shadow_boots","wear",6200,273,1},{"knight_boots","wear",12000,274,1},
   {"ninja_mask","wear",2900,275,1},{"monocle","wear",4400,276,1},{"heart_glasses","wear",3600,277,1},
+LUXURY_SHOP_LIST
 };
 // gem packs sold through Steam, prices in US cents; Steam converts them to the player's currency
 struct Pack { const char* id; const char* name; int gems, cents; };
@@ -155,12 +158,14 @@ inline J packsJ() { J l = J::arr(); for (auto& k : PACKS) l.push(J::obj({{"id",k
 inline int mix(int a, int b) { for (auto& r : recipes()) if ((r[0]==a && r[1]==b) || (r[0]==b && r[1]==a)) return r[2]; return 0; }
 // ids: 1-99 blocks, 101-199 their seeds, 201-299 things to wear, 301-400 more blocks, 401-500 their seeds
 inline bool isSeed(int n) { return (n > SEED && n < GEAR) || (n > BLOCK+SEED && n <= BLOCK+2*SEED); }
-inline bool isGear(int n) { return n > GEAR && n < BLOCK; }
+inline bool isGear(int n) { return (n > GEAR && n < BLOCK) || (n >= 601 && n < 999); }
 inline bool isFish(int n) { return n >= FISH && n < FISH+6; }
 inline bool isGlow(int k) { return k == LAMP || k == LAVA || k == XMAS_BLOCK || k == NEON_BLK || k == CHANDELIER || k == CRYSTAL || k == 360 || (k > 365 && k < 371) || k == 392 || k == 400; }
 inline bool isDecorBlock(int k) { return (k >= XMAS_BLOCK && k <= CANDY_BLK) || (k >= PLATFORM && k <= WATER && k != PLATINUM); }
 inline bool isPlatform(int k) { return k >= PLATFORM && k <= BANK_PLATFORM; }
-inline bool isWings(int k) { return k == WINGS || k == GOLD_WINGS || k == DEVIL_WINGS || (k >= 255 && k <= 258); }
+inline const LuxuryWear* luxWear(int k) { static const auto m = [] { std::map<int, const LuxuryWear*> t; for (auto& x : LUXURY_WEAR) t[x.id] = &x; return t; }(); auto i = m.find(k); return i == m.end() ? nullptr : i->second; }
+inline int itemPower(int k) { if (k == DIAMOND_SWORD) return 4; if (k == XMAS_PICKAXE) return 3; if (k == PICKAXE) return 2; if (auto* l = luxWear(k)) return l->power; return 1; }
+inline bool isWings(int k) { if (k == WINGS || k == GOLD_WINGS || k == DEVIL_WINGS || (k >= 255 && k <= 258)) return true; auto* l = luxWear(k); return l && l->wing; }
 inline bool isItem(int n) { const Item* i = item(isSeed(n) ? n-SEED : n); return i && (isGear(n) ? i->wear != nullptr : isSeed(n) ? i->grow > 0 : i->grow > 0 || isFish(n) || i->lock || i->id == ATM || isDecorBlock(i->id)); }
 inline std::string nameOfItem(int n) { const Item* i = item(isSeed(n) ? n-SEED : n); return !i ? "?" : isSeed(n) ? std::string(i->name)+" Seed" : i->name; }
 // one thing in the store: some items, random seeds, or both. The admin panel can change all of it.
@@ -170,8 +175,8 @@ struct Deal { std::string id, cat, title, info; int price = 0, seeds = 0, rareIt
   std::string about() const { if (!info.empty()) return info; std::string s; if (single()) { const Item* i = isSeed(items[0].first) ? nullptr : item(items[0].first); s = i && i->info && *i->info ? i->info : isSeed(items[0].first) ? "Plant it on top of a block." : "A block, ready to place."; }
     else { s = "Contains "; for (size_t k = 0; k < items.size(); k++) s += (!k ? "" : k+1 == items.size() && !seeds ? " and " : ", ")+std::to_string(items[k].second)+" "+nameOfItem(items[k].first); if (seeds) s += (items.empty() ? "" : " and ")+std::to_string(seeds)+" random seeds"; s += "."; }
     if (rareItem) { char b[32]; snprintf(b, 32, " %.4g%% chance of ", rareChance*100); s += b+nameOfItem(rareItem)+"!"; } return s; } };
-inline const std::vector<Deal>& firstShop() { static const auto all = [] { std::vector<Deal> l; for (auto& o : SHOP) { Deal d; d.id = o.id; d.cat = o.cat; d.price = o.price; d.seeds = o.seeds; d.rareItem = o.rareItem; d.rareChance = o.rareChance; const int k = o.item; if (k) d.items = {{k, o.count}}; if (k == ATM || k == XMAS_BLOCK || k == SUGARCANE || k == CHANDELIER) d.cat = "farm"; d.star = k == DIAMOND_SWORD;
-    d.gold = k == PICKAXE || k == XMAS_BLOCK || k == DIAMOND_SWORD || k == ROYAL_BLK || k == CHANDELIER || k == GOLD_WINGS || k == LOVE; if (k == XMAS_BLOCK) d.info = "Contains 50 Holiday Gems (3% chance of a Holiday Pickaxe). Each block has a 3% chance of 50,000 gems!"; if (k == ROYAL_BLK) d.info = "Contains 25 Golden Frames. 5% chance of Golden Armor!";
+inline const std::vector<Deal>& firstShop() { static const auto all = [] { std::vector<Deal> l; for (auto& o : SHOP) { Deal d; d.id = o.id; d.cat = o.cat; d.price = o.price; d.seeds = o.seeds; d.rareItem = o.rareItem; d.rareChance = o.rareChance; const int k = o.item; if (k) d.items = {{k, o.count}}; if (k == ATM || k == XMAS_BLOCK || k == SUGARCANE || k == CHANDELIER) d.cat = "farm"; d.star = k == DIAMOND_SWORD || d.price >= 1000000;
+    d.gold = k == PICKAXE || k == XMAS_BLOCK || k == DIAMOND_SWORD || k == ROYAL_BLK || k == CHANDELIER || k == GOLD_WINGS || k == LOVE || d.price >= 50000; if (k == XMAS_BLOCK) d.info = "Contains 50 Holiday Gems (3% chance of a Holiday Pickaxe). Each block has a 3% chance of 50,000 gems!"; if (k == ROYAL_BLK) d.info = "Contains 25 Golden Frames. 5% chance of Golden Armor!";
     static const std::map<int, const char*> T = {{ATM,"ATM Pack"},{XMAS_BLOCK,"Holiday Pack"},{SUGARCANE,"Sugarcane Pack"},{CHANDELIER,"Chandelier Pack"},{EMERALD_BLK,"Emerald Pack"},{SAPPHIRE_BLK,"Sapphire Pack"},{NEON_BLK,"Neon Pack"},{ROYAL_BLK,"Royal Pack"},{CANDY_BLK,"Candy Pack"}}; if (auto t = T.find(k); t != T.end()) d.title = t->second; l.push_back(d); }
     for (int f = 0; f < int(std::size(FAMILIES)); f++) { Deal d; d.id = "fam"+std::to_string(f+1); d.cat = "block"; d.title = FAMILIES[f]; d.price = 80+f*20; for (int n = 1; n <= 5; n++) d.items.push_back({BLOCK+f*5+n, 5}); l.push_back(d); } return l; }(); return all; }
 inline J dealJ(const Deal& d) { J l = J::arr(); for (auto& [k, n] : d.items) l.push(J::list({k, n})); return J::obj({{"id",d.id}, {"cat",d.cat}, {"title",d.title}, {"info",d.info}, {"price",d.price}, {"seeds",d.seeds}, {"rareItem",d.rareItem}, {"rareChance",d.rareChance}, {"gold",d.gold}, {"star",d.star}, {"on",d.on}, {"items",l}}); }
@@ -180,7 +185,7 @@ inline J catalogJ(const std::vector<Deal>& shop = firstShop()) {
   for (auto* q : allItems()) { const Item& I = *q;
     J c = J::list({int(I.c[0]), int(I.c[1]), int(I.c[2])});
     const bool glow = isGlow(I.id);
-    int power = I.id == DIAMOND_SWORD ? 4 : I.id == XMAS_PICKAXE ? 3 : I.id == PICKAXE ? 2 : 1;
+    int power = itemPower(I.id);
     J o = J::obj({{"id",I.id}, {"name",I.name}, {"img",I.img ? I.img : ""}, {"hp",I.hp}, {"grow",I.grow}, {"gem",I.gem},
       {"c",c}, {"info",I.info ? I.info : ""}, {"bg",I.bg}, {"lock",I.lock}, {"wear",I.wear ? I.wear : ""},
       {"rare",I.rare}, {"decor",isDecorBlock(I.id)}, {"glow",glow}, {"power",power}});
@@ -375,7 +380,7 @@ class World {
       for (int k = 0; k < n; k++) { if (sx && blocked(q.x+sx, q.y, w, h)) { sx = 0; if (q.kind) { q.vx = -q.vx*.5; q.dir = -q.dir; } } q.x += sx; if (sy && blocked(q.x, q.y+sy, w, h)) { if (sy > 0) { q.ground = true; if (!q.kind) q.y = std::floor((q.y+sy)/T)*T; } q.vy = 0; sy = 0; } q.y += sy; }
       if (q.y > WH*T) { it = mobs.erase(it); continue; } ++it; }
     if ((beat = !beat)) for (auto& [id, p] : players) { J l = J::arr(); for (auto& [n, q] : mobs) if (std::fabs(q.x-p.x) < 30*T && std::fabs(q.y-p.y) < 24*T) l.push(J::list({n, q.kind, std::round(q.x), std::round(q.y), int(q.face), q.hp})); if (l.a.empty() && !sees.count(id)) continue; if (l.a.empty()) sees.erase(id); else sees.insert(id); env.send(id, J::obj({{"t","mobs"}, {"l",l}})); } }
-  static int strength(const Player& p) { auto h = p.prof->worn.find("hand"); return h == p.prof->worn.end() ? 1 : h->second == DIAMOND_SWORD ? 4 : h->second == XMAS_PICKAXE ? 3 : h->second == PICKAXE ? 2 : 1; }
+  static int strength(const Player& p) { auto h = p.prof->worn.find("hand"); return h == p.prof->worn.end() ? 1 : itemPower(h->second); }
   void smack(Player& p, int n) {
     const double now = env.now(); auto it = mobs.find(n); if (it == mobs.end() || now < p.cool || std::hypot(it->second.x-p.x, it->second.y-p.y) > T*3.4) return; p.cool = now+150; Mob& q = it->second; q.hp -= strength(p); q.stun = now+260; q.vx = q.x < p.x ? -150 : 150; q.vy = q.kind ? -60 : -170;
     if (q.hp > 0) return cast(J::obj({{"t","smack"}, {"id",n}, {"hp",q.hp}})); const Mob d = q; mobs.erase(it); cast(J::obj({{"t","slain"}, {"id",n}, {"kind",d.kind}, {"x",std::round(d.x)}, {"y",std::round(d.y)}, {"by",p.id}}));
@@ -567,9 +572,9 @@ class Hub {
  public:
   struct Conn { std::string token, name, flag; World* world = nullptr; std::string real = ""; double since = 0; bool hidden = false; };   // real = name before the admin fixed one
   Env env; Profiles profiles; std::map<std::string, std::unique_ptr<World>> worlds; std::map<int, Conn> conns; bool changed = false; int adGems = 0; std::map<std::string, double> paid; struct Order { std::string token; int gems, cents; bool done; double at; }; std::map<std::string, Order> orders; std::vector<J> log;   // log = what the admin did, newest first   // adGems > 0: watching a video pays; paid = transactions already counted
-  std::vector<Deal> shop = firstShop(); bool ownShop = false;   // ownShop = the admin changed it, so it is saved
+  std::vector<Deal> shop = firstShop(); bool ownShop = false; int shopVer = 2;   // ownShop = the admin changed it, so it is saved
   Hub(Env e, const J& save = J()) : env(std::move(e)) {
-    env.shop = &shop; if (save["shop"].t == J::Arr) { ownShop = true; shop.clear(); for (auto& q : save["shop"].a) { Deal d; if (dealOf(q, d).empty() && !dealAt(q["id"].s)) { d.id = q["id"].s; shop.push_back(d); } } }
+    env.shop = &shop; if (save["shop"].t == J::Arr) { ownShop = true; shop.clear(); for (auto& q : save["shop"].a) { Deal d; if (dealOf(q, d).empty() && !dealAt(q["id"].s)) { d.id = q["id"].s; shop.push_back(d); } } if (save["shopVer"].i() < shopVer) for (auto& f : firstShop()) if (!dealAt(f.id)) shop.push_back(f); }
     for (auto& [t, v] : save["profiles"].o) { auto p = std::make_shared<Profile>(); p->gems = v["gems"].i(); p->seen = v["seen"].num(); p->lv = std::clamp(v["lv"].i(1), 1, 1000); p->xp = std::max(0, v["xp"].i()); p->name = v["name"].s; p->made = v["made"].num(); if (p->made <= 0) p->made = p->seen; p->played = v["played"].num(); p->nick = World::clean(v["nick"].s, 20); p->mod = v["mod"].yes(); p->mute = v["mute"].num(); for (auto& [k, n] : v["inv"].o) { int id = atoi(k.c_str()); if (isItem(id) && n.i() > 0) p->inv[id] = std::min(MAX, n.i()); } for (auto& [k, n] : v["worn"].o) if (isGear(n.i()) && isItem(n.i()) && k == item(n.i())->wear) p->worn[k] = n.i(); profiles[t] = p; }
     for (auto& [n, v] : save["accounts"].o) if (isAcc(v["token"].s)) { Account a{v["name"].s, v["token"].s, v["salt"].s, v["hash"].s, {}}; for (auto& [h, t] : v["open"].o) a.open[h] = t.num(); accounts[n] = a; }
     for (auto& [t, v] : save["paid"].o) paid[t] = v.num(); for (auto& [t, v] : save["orders"].o) orders[t] = {v["who"].s, v["gems"].i(), v["cents"].i(), v["done"].yes(), v["at"].num()}; for (auto& q : save["log"].a) log.push_back(q);
@@ -578,7 +583,7 @@ class Hub {
   Hub(const Hub&) = delete;
   bool dirty() const { if (changed) return true; for (auto& w : worlds) if (w.second->dirty) return true; return false; }
   void saved() { changed = false; for (auto& w : worlds) w.second->dirty = false; }
-  J save() const { J p = J::obj(), w = J::obj(); for (auto& [t, v] : profiles) p.o.push_back({t, J::obj({{"inv",bagJ(v->inv)}, {"gems",v->gems}, {"seen",v->seen}, {"worn",wornJ(v->worn)}, {"lv",v->lv}, {"xp",v->xp}, {"made",v->made}, {"played",playedOf(t)}, {"name",v->name}, {"nick",v->nick}, {"mod",v->mod}, {"mute",v->mute}})}); for (auto& [n, v] : worlds) if (v->touched) w.o.push_back({n, v->save()}); J d = J::obj(); for (auto& [t, v] : paid) d.o.push_back({t, v}); J all = J::obj(), sp = J::arr(); if (ownShop) { for (auto& q : shop) sp.push(dealJ(q)); } J r = J::obj(); for (auto& [t, v] : orders) r.o.push_back({t, J::obj({{"who",v.token}, {"gems",v.gems}, {"cents",v.cents}, {"done",v.done}, {"at",v.at}})}); all = J::obj({{"profiles",p}, {"worlds",w}, {"paid",d}, {"orders",r}, {"log",[&] { J l = J::arr(); for (auto& q : log) l.push(q); return l; }()}}); if (ownShop) all.set("shop", sp); J ac = J::obj(); for (auto& [n, a] : accounts) { J o = J::obj(); for (auto& [h, t] : a.open) o.o.push_back({h, t}); ac.o.push_back({n, J::obj({{"name",a.name}, {"token",a.token}, {"salt",a.salt}, {"hash",a.hash}, {"open",o}})}); } if (!accounts.empty()) all.set("accounts", ac); return all; }
+  J save() const { J p = J::obj(), w = J::obj(); for (auto& [t, v] : profiles) p.o.push_back({t, J::obj({{"inv",bagJ(v->inv)}, {"gems",v->gems}, {"seen",v->seen}, {"worn",wornJ(v->worn)}, {"lv",v->lv}, {"xp",v->xp}, {"made",v->made}, {"played",playedOf(t)}, {"name",v->name}, {"nick",v->nick}, {"mod",v->mod}, {"mute",v->mute}})}); for (auto& [n, v] : worlds) if (v->touched) w.o.push_back({n, v->save()}); J d = J::obj(); for (auto& [t, v] : paid) d.o.push_back({t, v}); J all = J::obj(), sp = J::arr(); if (ownShop) { for (auto& q : shop) sp.push(dealJ(q)); } J r = J::obj(); for (auto& [t, v] : orders) r.o.push_back({t, J::obj({{"who",v.token}, {"gems",v.gems}, {"cents",v.cents}, {"done",v.done}, {"at",v.at}})}); all = J::obj({{"profiles",p}, {"worlds",w}, {"paid",d}, {"orders",r}, {"log",[&] { J l = J::arr(); for (auto& q : log) l.push(q); return l; }()}}); if (ownShop) { all.set("shop", sp); all.set("shopVer", shopVer); } J ac = J::obj(); for (auto& [n, a] : accounts) { J o = J::obj(); for (auto& [h, t] : a.open) o.o.push_back({h, t}); ac.o.push_back({n, J::obj({{"name",a.name}, {"token",a.token}, {"salt",a.salt}, {"hash",a.hash}, {"open",o}})}); } if (!accounts.empty()) all.set("accounts", ac); return all; }
   // the name the ad network knows a player by; the token itself must never leave the game
   static std::string adId(const std::string& token) { return sha::hex(sha::raw("ad:"+token)).substr(0, 32); }
   bool reward(const std::string& id, const std::string& tx) {
@@ -675,7 +680,7 @@ class Hub {
   void showShop() { const J c = catalogJ(shop); for (auto& [n, o] : conns) { env.send(n, c); if (isSteam(o.token)) env.send(n, packsJ()); } }   // older games drop the gem packs with the old list
   std::string adminDeal(const std::string& id, const J& q) {
     Deal d; if (const std::string why = dealOf(q, d); !why.empty()) return why; Deal* was = id.empty() ? nullptr : dealAt(id); if (!id.empty() && !was) return "Ürün bulunamadı"; if (was) { d.id = id; *was = d; shopChanged(d.name()+" düzenlendi"); return ""; }
-    if (shop.size() >= 400) return "Mağazada en fazla 400 ürün olabilir"; d.id = "x"+newToken().substr(0, 12); shop.insert(shop.begin(), d); shopChanged(d.name()+" eklendi"); return ""; }
+    if (shop.size() >= 800) return "Mağazada en fazla 800 ürün olabilir"; d.id = "x"+newToken().substr(0, 12); shop.insert(shop.begin(), d); shopChanged(d.name()+" eklendi"); return ""; }
   std::string adminDealGone(const std::string& id) { const Deal* d = dealAt(id); if (!d) return "Ürün bulunamadı"; const std::string n = d->name(); shop.erase(shop.begin()+(d-shop.data())); shopChanged(n+" silindi"); return ""; }
   // one step up or down among the things on the same shelf
   std::string adminDealMove(const std::string& id, bool up) { Deal* d = dealAt(id); if (!d) return "Ürün bulunamadı"; for (int k = int(d-shop.data())+(up ? -1 : 1); k >= 0 && k < int(shop.size()); k += up ? -1 : 1) if (shop[k].cat == d->cat) { std::swap(shop[k], *d); shopChanged(shop[k].name()+(up ? " öne alındı" : " geriye alındı")); return ""; } return ""; }

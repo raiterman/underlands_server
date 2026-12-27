@@ -228,7 +228,7 @@ static void stepPet(Entity& e, double dt) {
   auto& p = e.pet; const int k = e.worn("pet"); if (!k) { p.on = false; return; } p.t += dt; const double hx = e.x-(e.face ? 24 : -24), dist = std::hypot(p.x-e.x, p.y-e.y);
   if (!p.on || dist > 200) { p = {}; p.on = true; p.x = hx; p.y = e.y; return; }
   const double dx = hx-p.x; const bool far = std::fabs(p.x-e.x) > 30 || (std::fabs(dx) > 6 && std::fabs(p.x-e.x) < 14); p.walk = far && std::fabs(dx) > 3;
-  if (k == DRAGON) { p.x += dx*std::min(1., dt*4); p.y += (e.y-16+sin(p.t*3)*3-p.y)*std::min(1., dt*4); p.right = std::fabs(dx) > 4 ? dx > 0 : e.face; p.walk = true; return; }
+  if (k == DRAGON || (luxWear(k) && luxWear(k)->flyPet)) { p.x += dx*std::min(1., dt*4); p.y += (e.y-16+sin(p.t*3)*3-p.y)*std::min(1., dt*4); p.right = std::fabs(dx) > 4 ? dx > 0 : e.face; p.walk = true; return; }
   if (p.walk) { p.right = dx > 0; p.x += std::clamp(dx, -RUN*1.15*dt, RUN*1.15*dt); } else p.right = e.face;
   const auto blocked = [&](double y) { return solid(at(fdiv(p.x), fdiv(y-.01))) || solid(at(fdiv(p.x), fdiv(y-8))); };
   if (std::fabs(p.y-e.y) > 44 || dist > 62 || blocked(p.y)) { p.y += (e.y-p.y)*std::min(1., dt*9); if (dist > 62) p.x += (hx-p.x)*std::min(1., dt*6); p.vy = 0; return; }
@@ -286,30 +286,33 @@ static rig::Pose poseNow(const Entity& e) {
   return p; }
 static rig::Wear wearNow(const Entity& e) {
   rig::Wear w;
-  if (int k = e.worn("hand")) w.hand = k == ROD ? "rod" : k == DIAMOND_SWORD ? "sword" : k == XMAS_PICKAXE ? "frostpick" : "pickaxe";
+  if (int k = e.worn("hand")) { if (auto* l = luxWear(k)) w.hand = l->partA; else w.hand = k == ROD ? "rod" : k == DIAMOND_SWORD ? "sword" : k == XMAS_PICKAXE ? "frostpick" : "pickaxe"; }
   if (int k = e.worn("hair")) {
     static const std::map<int, const char*> H = {
       {227,"hair_blonde"},{228,"hair_red"},{229,"hair_black"},{230,"hair_brown"},{231,"hair_sakura"},{232,"hair_frost"},
       {233,"hair_curtains"},{234,"hair_cyberbob"},{235,"hair_ponytail"},{236,"hair_twintail"},{237,"hair_afro"},
       {238,"hair_pomp"},{239,"hair_shag"},{240,"hair_mohawk"}
     };
-    if (auto i = H.find(k); i != H.end()) w.hair = i->second;
+    if (auto* l = luxWear(k)) w.hair = l->partA;
+    else if (auto i = H.find(k); i != H.end()) w.hair = i->second;
   }
   if (int k = e.worn("head")) {
     static const std::map<int, const char*> HD = {
       {CROWN,"crown"},{204,"cap"},{211,"pirate"},{241,"ninja_band"},{242,"wizard_hat"},{243,"samurai"},
       {244,"cat_beanie"},{245,"viking"},{246,"cowboy"},{247,"halo"},{248,"horns"}
     };
-    if (auto i = HD.find(k); i != HD.end()) w.head = i->second;
+    if (auto* l = luxWear(k)) w.head = l->partA;
+    else if (auto i = HD.find(k); i != HD.end()) w.head = i->second;
   }
-  if (int k = e.worn("face")) w.face = k == 212 ? "visor" : k == 275 ? "ninja_mask" : k == 276 ? "monocle" : k == 277 ? "heart_glasses" : "shades";
+  if (int k = e.worn("face")) { if (auto* l = luxWear(k)) w.face = l->partA; else w.face = k == 212 ? "visor" : k == 275 ? "ninja_mask" : k == 276 ? "monocle" : k == 277 ? "heart_glasses" : "shades"; }
   if (int k = e.worn("back")) {
     static const std::map<int, const char*> CP = {{213,"cape"},{249,"cape_crimson"},{250,"cape_shadow"},{251,"cape_frost"},{252,"cape_phoenix"},{253,"cape_sakura"},{254,"cape_starlight"}};
     static const std::map<int, std::pair<const char*, const char*>> WG = {
       {WINGS,{"wing_far","wing_near"}},{GOLD_WINGS,{"goldwing_far","goldwing_near"}},{DEVIL_WINGS,{"devilwing_far","devilwing_near"}},
       {255,{"jetwing_far","jetwing_near"}},{256,{"bflywing_far","bflywing_near"}},{257,{"shadwing_far","shadwing_near"}},{258,{"fairywing_far","fairywing_near"}}
     };
-    if (auto i = CP.find(k); i != CP.end()) w.back = i->second;
+    if (auto* l = luxWear(k)) { if (l->wing) { w.wingFar = l->partA; w.wingNear = l->partB; } else w.back = l->partA; }
+    else if (auto i = CP.find(k); i != CP.end()) w.back = i->second;
     else if (auto j = WG.find(k); j != WG.end()) { w.wingFar = j->second.first; w.wingNear = j->second.second; }
   }
   if (int k = e.worn("shirt")) {
@@ -320,10 +323,11 @@ static rig::Wear wearNow(const Entity& e) {
       {263,{13,"knight_armor"}},{264,{14,"demon_armor"}},{265,{15,"wizard_robe"}},{266,{16,"kimono_sakura"}},
       {267,{17,"mint_sweater"}},{268,{18,"emerald_tunic"}}
     };
-    if (auto i = SH.find(k); i != SH.end()) { w.shirt = i->second.tint; w.chest = i->second.chest; }
+    if (auto* l = luxWear(k)) { w.shirt = l->tint; w.chest = l->partA; }
+    else if (auto i = SH.find(k); i != SH.end()) { w.shirt = i->second.tint; w.chest = i->second.chest; }
   }
-  if (int k = e.worn("pants")) w.pants = k == 216 ? 7 : k == 269 ? 9 : k == 270 ? 12 : k == 271 ? 13 : 3;
-  if (int k = e.worn("feet"))  w.feet  = k == 217 ? 8 : k == 272 ? 11 : k == 273 ? 14 : k == 274 ? 13 : 4;
+  if (int k = e.worn("pants")) { if (auto* l = luxWear(k)) w.pants = l->tint; else w.pants = k == 216 ? 7 : k == 269 ? 9 : k == 270 ? 12 : k == 271 ? 13 : 3; }
+  if (int k = e.worn("feet"))  { if (auto* l = luxWear(k)) w.feet  = l->tint; else w.feet  = k == 217 ? 8 : k == 272 ? 11 : k == 273 ? 14 : k == 274 ? 13 : 4; }
   return w;
 }
 constexpr int BW = 80, BH = 72;
@@ -334,7 +338,7 @@ static const char* const* tagGlyph(char c) { static const std::map<char, std::ve
   {'G',{".####","##...","##...","##.##","##.##","##.##",".####"}},{'u',{".....",".....","##.##","##.##","##.##","##.##",".####"}},{'e',{".....",".....",".###.","##.##","#####","##...",".####"}},{'s',{"....","....",".###","##..","####","..##","###."}},{'t',{".##.",".##.","####",".##.",".##.",".##.","..##"}},
   {'0',{".###.","##.##","##.##","##.##","##.##","##.##",".###."}},{'1',{".##","###",".##",".##",".##",".##",".##"}},{'2',{"####.","...##","...##",".###.","##...","##...","#####"}},{'3',{"####.","...##","...##",".###.","...##","...##","####."}},{'4',{"##.##","##.##","##.##","#####","...##","...##","...##"}},
   {'5',{"#####","##...","####.","...##","...##","...##","####."}},{'6',{".###.","##...","##...","####.","##.##","##.##",".###."}},{'7',{"#####","...##","...##","..##.","..##.",".##..",".##.."}},{'8',{".###.","##.##","##.##",".###.","##.##","##.##",".###."}},{'9',{".###.","##.##","##.##",".####","...##","...##",".###."}}}; auto i = F.find(c); return i == F.end() ? nullptr : i->second.data(); }
-static int headTop(const Entity& e) { int h = e.worn("head"), r = e.worn("hair"); int t = h == 242 ? 59 : (h == CROWN || h == 243 || h == 245 || h == 247) ? 56 : (h == 211 || h == 244 || h == 246 || h == 248) ? 55 : h ? 50 : 47; return std::max(t, (r == 240 ? 55 : (r >= 227 && r <= 229) || r == 237 || r == 238 ? 52 : r ? 49 : 47)); }
+static int headTop(const Entity& e) { int h = e.worn("head"), r = e.worn("hair"); int t = h == 242 ? 59 : (h == CROWN || h == 243 || h == 245 || h == 247) ? 56 : (h == 211 || h == 244 || h == 246 || h == 248) ? 55 : h ? 50 : 47; if (auto* l = luxWear(h)) t = std::max(t, l->headTop); int rt = r == 240 ? 55 : (r >= 227 && r <= 229) || r == 237 || r == 238 ? 52 : r ? 49 : 47; if (auto* l = luxWear(r)) rt = std::max(rt, l->headTop); return std::max(t, rt); }
 // names in the same small letters as the rest of the interface, whatever the zoom
 static void drawTag(const Entity& e) { const int f = G.small(), k = std::max(1, int(std::lround(8.*f/12))); const R& g = G.get(e.mod ? "flag_mod" : "flag_"+e.flag); const int w = Gfx::width(e.name, f), y = int((e.y-camY-headTop(e)+11)*S)-8*f, x = int((e.x-camX)*S)-(w+g.w*k+3*f)/2, a = e.hidden ? 130 : 255; G.alpha(a); G.draw(g, x, y+(7*f-g.h*k)/2, g.w*k, g.h*k); G.alpha(255); G.text(e.name, x+g.w*k+3*f, y, f, e.mod ? 0x7cf0ff : 0xffffff, 0x10161c, a); }
 static bool seeThrough(int k) { return k == GLASS || k == LOCK || k == PLATINUM || k == ATM || k == SUGARCANE || k == CHANDELIER || k == ROULETTE || k == MUSICBOX || k == CRYSTAL || (k > 320 && k < 326) || (k > 340 && k < 346) || (k > 350 && k < 356) || (k > 357 && k < 361) || (k > 365 && k < 371) || k == 372; }
