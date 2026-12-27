@@ -85,7 +85,7 @@ class Sound {
   void close() { if (dev) SDL_CloseAudioDevice(dev); dev = 0; }
   void play(const std::string& n, double k = 0) { if (mute || !dev) return; SDL_LockAudioDevice(dev); if (vs.size() < 40) {
     if (n == "jump") tone(230,430,.11,.035); else if (n == "land") hiss(500,.07,.12); else if (n == "swing") hiss(1800,.06,.05); else if (n == "hit") { hiss(1100,.07,.2); tone(150+k*90,80,.07,.1,1); } else if (n == "break") { hiss(2200,.17,.24); tone(210,60,.15,.12,1); }
-    else if (n == "place") { tone(180,120,.07,.14,1); hiss(700,.05,.12); } else if (n == "plant") tone(300,520,.09,.08,1); else if (n == "pick") tone(620,920,.08,.045); else if (n == "burn") { hiss(3200,.25,.22); tone(300,110,.2,.05,2); } else if (n == "die") tone(420,70,.55,.08,2);
+    else if (n == "place") { tone(180,120,.07,.14,1); hiss(700,.05,.12); } else if (n == "splash") { hiss(1500,.22,.2); tone(420,160,.16,.05,1); } else if (n == "bite") { tone(880,1180,.07,.07); tone(1180,1480,.1,.07,0,.09); } else if (n == "plant") tone(300,520,.09,.08,1); else if (n == "pick") tone(620,920,.08,.045); else if (n == "burn") { hiss(3200,.25,.22); tone(300,110,.2,.05,2); } else if (n == "die") tone(420,70,.55,.08,2);
     else if (n == "buy") { int i = 0; for (double f : {523,659,784,1047}) tone(f,f,.13,.05,0,i++*.07); } else if (n == "star") tone(1900,2400,.07,.018,1); else if (n == "gem") { tone(988,988,.06,.04); tone(1319,1319,.12,.04,0,.06); } else if (n == "chat") tone(760,700,.05,.04,1);
     else if (n == "door") { tone(392,392,.08,.05,1); tone(523,523,.12,.05,1,.08); } else if (n == "no") tone(170,120,.13,.04); } SDL_UnlockAudioDevice(dev); }
 };

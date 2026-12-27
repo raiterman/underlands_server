@@ -13,4 +13,7 @@ inline std::string raw(std::string s) {
   std::string r; for (uint32_t v : h) for (int i = 3; i >= 0; i--) r += char(v>>(i*8)); return r; }
 inline std::string hex(const std::string& s) { std::string r; char b[3]; for (unsigned char c : s) { snprintf(b, 3, "%02x", c); r += b; } return r; }
 inline std::string hmac(std::string key, const std::string& m) { if (key.size() > 64) key = raw(key); key.resize(64); std::string a = key, b = key; for (char& c : a) c ^= 0x36; for (char& c : b) c ^= 0x5c; return hex(raw(b+raw(a+m))); }
+inline std::string hmacRaw(std::string key, const std::string& m) { if (key.size() > 64) key = raw(key); key.resize(64); std::string a = key, b = key; for (char& c : a) c ^= 0x36; for (char& c : b) c ^= 0x5c; return raw(b+raw(a+m)); }
+// PBKDF2, one block
+inline std::string slow(const std::string& pass, const std::string& salt, int rounds) { std::string u = hmacRaw(pass, salt+std::string("\0\0\0\1", 4)), r = u; for (int i = 1; i < rounds; i++) { u = hmacRaw(pass, u); for (size_t k = 0; k < r.size(); k++) r[k] ^= u[k]; } return hex(r); }
 }
