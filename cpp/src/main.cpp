@@ -223,12 +223,19 @@ static void stepAct(Entity& e, double dt) { e.t += dt; e.squash = std::max(0., e
 static double S = 4; static int goal = 4, base = 0, zMin = 1, zMax = 9;
 static struct { int x = 0, y = 0, px = 0, py = 0, wheel = 0; bool down = false, up = false, world = false, inside = true; R owner{}; } mouse;
 static std::pair<double, double> toWorld(int x, int y) { return {x/S+camX, y/S+camY}; }
-// pets trot after their owner; the leash pulls them out of holes, dragons fly
+// pets trot or fly after their owner without a leash; rainbow pets emit a colorful trail
 static void stepPet(Entity& e, double dt) {
   auto& p = e.pet; const int k = e.worn("pet"); if (!k) { p.on = false; return; } p.t += dt; const double hx = e.x-(e.face ? 24 : -24), dist = std::hypot(p.x-e.x, p.y-e.y);
   if (!p.on || dist > 200) { p = {}; p.on = true; p.x = hx; p.y = e.y; return; }
   const double dx = hx-p.x; const bool far = std::fabs(p.x-e.x) > 30 || (std::fabs(dx) > 6 && std::fabs(p.x-e.x) < 14); p.walk = far && std::fabs(dx) > 3;
-  if (k == DRAGON || (luxWear(k) && luxWear(k)->flyPet)) { p.x += dx*std::min(1., dt*4); p.y += (e.y-16+sin(p.t*3)*3-p.y)*std::min(1., dt*4); p.right = std::fabs(dx) > 4 ? dx > 0 : e.face; p.walk = true; return; }
+  const auto* lw = luxWear(k); const bool fly = k == DRAGON || (lw && lw->flyPet);
+  if (lw && lw->rainbowPet && (std::fabs(dx) > 1.5 || std::fabs(e.vx) > 8 || std::fabs(e.vy) > 8)) {
+    if (int(p.t*28) != int((p.t-dt)*28)) { static const unsigned RB[6] = {0xff2828u,0xff9418u,0xffe828u,0x30dc48u,0x3898ffu,0xa448f0u};
+      double tx = p.x - (p.right ? 10 : -10), ty = p.y - 10;
+      for (int c = 0; c < 6; c++) bits.push_back({tx, ty+c*2.0, (p.right ? -18 : 18)+rnd()*8-4, rnd()*6-3, .55, RB[c], 2});
+    }
+  }
+  if (fly) { p.x += dx*std::min(1., dt*4); p.y += (e.y-16+sin(p.t*3)*3-p.y)*std::min(1., dt*4); p.right = std::fabs(dx) > 4 ? dx > 0 : e.face; p.walk = true; return; }
   if (p.walk) { p.right = dx > 0; p.x += std::clamp(dx, -RUN*1.15*dt, RUN*1.15*dt); } else p.right = e.face;
   const auto blocked = [&](double y) { return solid(at(fdiv(p.x), fdiv(y-.01))) || solid(at(fdiv(p.x), fdiv(y-8))); };
   if (std::fabs(p.y-e.y) > 44 || dist > 62 || blocked(p.y)) { p.y += (e.y-p.y)*std::min(1., dt*9); if (dist > 62) p.x += (hx-p.x)*std::min(1., dt*6); p.vy = 0; return; }
@@ -354,10 +361,9 @@ static void drawDrop(const CDrop& d, double x, double y) { string n = d.item == 
   const R& b = G.get("drop_"+n); if (b.w) { G.draw(b, int(std::round(x-b.w/2.)), int(std::round(y-b.h/2.)), b.w, b.h); return; } const R& s = G.get(n); R f = gearFit(s, 16); G.draw(s, int(std::round(x-f.w/2.)), int(std::round(y-f.h/2.)), f.w, f.h); }
 static void drawNum(int n, int x, int y) { const string s = std::to_string(n); int w = -1; for (char c : s) w += int(strlen(tagGlyph(c)[0]))+1; x -= w/2; G.col(0xffffff); for (char c : s) { auto g = tagGlyph(c); const int gw = int(strlen(g[0])); for (int j = 0; j < 7; j++) for (int i = 0; i < gw; i++) if (g[j][i] == '#') { R d{x+i, y+j, 1, 1}; SDL_RenderFillRect(G.r, &d); } x += gw+1; } }
 static void drawPet(const Entity& e, int cx, int cy) {
-  const auto& p = e.pet; const int k = e.worn("pet"); if (!k || !p.on) return; const R& s = G.get("pet_"+std::to_string(k)+"_"+(p.walk ? std::to_string(int(p.t*(k == DRAGON ? 5 : 9))%2) : "0")); if (!s.w) return; const int x = int(std::round(p.x))-cx, y = int(std::round(p.y))-cy;
-  // the leash hangs between hand and collar
-  const int hx = int(std::round(e.x))-cx-(e.face ? 7 : -7), hy = int(std::round(e.y))-cy-10, nx = x+(p.right ? 3 : -3), ny = y-s.h/2-1, len = std::max(1, std::max(std::abs(nx-hx), std::abs(ny-hy))); const double sag = std::max(0., 8-std::abs(nx-hx)*.15);
-  for (int i = 0; i <= len; i++) { const double u = double(i)/len; G.fill(int(std::round(hx+(nx-hx)*u)), int(std::round(hy+(ny-hy)*u+sag*4*u*(1-u))), 1, 2, i%4 < 2 ? 0xe04050 : 0x90182c); }
+  const auto& p = e.pet; const int k = e.worn("pet"); if (!k || !p.on) return; const auto* lw = luxWear(k); const bool fly = k == DRAGON || (lw && lw->flyPet);
+  const R& s = G.get("pet_"+std::to_string(k)+"_"+(p.walk ? std::to_string(int(p.t*(fly ? 5 : 9))%2) : "0")); if (!s.w) return;
+  const int x = int(std::round(p.x))-cx, y = int(std::round(p.y))-cy;
   if (p.right) G.draw(s, x-s.w/2, y-s.h, s.w, s.h); else G.flip(s, x-s.w/2, y-s.h); }
 // ---------- a sunny day: every layer moves less the further away it is ----------
 static SDL_Texture* skyTex = nullptr; static std::unordered_map<string, R> skySpr; static bool worldsOpen = false;

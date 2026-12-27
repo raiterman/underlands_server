@@ -714,20 +714,270 @@ function getLuxuryDefs() {
     defs.push({ id, name, slot:'face', cat:'wear', price, rare, info:`Iconic ${name.toLowerCase()}.`, part: [3, fx, fy, grid, pal], iconFromPart:true });
   }
 
-  // 9. 8 Rare & Mythic Pets (65k .. 1.5M gems)
-  const petDefs = [
-    ['Golden Dragon Leash',   420000, 560, { o:'#5c3804', m:'#f4c428', l:'#fff8a8', d:'#b87c0c', w:'#ffffff', v:'#ff7038', e:'#ffffff', k:'#101820', r:'#dc2838' }, ['..........y..y....','.........ommmmo...','.........omekmmoo.','.........omkkmmmmo','......oo.ommlllllo','o....owvoommllooo.','oo..owwvormmro....','.omoowwvommmo.....','..ommmmmmmmllo....','...omdmmmmlllo....','....oommmllmo.....'].map(s => s.replace(/y/g, 'r')), ['.....omo.omo......','.....oo..oo.......'], ['......oo..oo......']],
-    ['Void Phoenix Leash',    680000, 640, { o:'#18082c', m:'#8c40dc', l:'#e4b4ff', d:'#481c80', w:'#ff68f0', v:'#a828a8', e:'#ffffff', k:'#101820', r:'#38e8ff' }, ['..........y..y....','.........ommmmo...','.........omekmmoo.','.........omkkmmmmo','......oo.ommlllllo','o....owvoommllooo.','oo..owwvormmro....','.omoowwvommmo.....','..ommmmmmmmllo....','...omdmmmmlllo....','....oommmllmo.....'].map(s => s.replace(/y/g, 'r')), ['.....omo.omo......','.....oo..oo.......'], ['......oo..oo......']],
-    ['Cyber Drone Leash',     185000, 440, { o:'#0c1824', m:'#385068', l:'#98b8d4', d:'#1c2c3c', c:'#38e8ff', w:'#ffffff', r:'#ff40c0' }, ['......oooooo......','....oolllllmoo....','...olmmccccmmdo...','..olmmcwwwwcmmdo..','..olmmccccccmmdo..','...olmmmmmmmmdo...','....orrrrrrrro....','.....oooooooo.....'], ['....oo......oo....','....oo......oo....'], ['.....oo....oo.....','.....oo....oo.....']],
-    ['Frost Fox Leash',       125000, 390, { o:'#183c60', m:'#7cd4fc', l:'#e8fbff', d:'#3c90d0', e:'#101820', w:'#ffffff', r:'#ff5088', t:'#ffffff' }, ['...........oooo...','..........oddmmo..','oo.......oddmmmmo.','omo......odlwemmoo','.omo.....odllmmmee','..omooooooollllloo','..ommmmmmmrrrrro..','...ommmmmmmmmlo...','...ommmmmmmmllo...','...omdllllldmlo...'], ['...omoomo.omoomo..','...omo.omo.omoomo.','...oo...oo..oo.oo.'], ['....omomo..omomo..','....omomo..omomo..','....oo.oo..oo.oo..']],
-    ['Baby Unicorn Leash',    240000, 480, { o:'#4c1848', m:'#ffffff', l:'#fff0fc', d:'#dcd0e4', e:'#241030', w:'#ffe858', r:'#ff68b8', t:'#78e8ff' }, ['..........ww......','..........oddmmo..','oo.......oddmmmmo.','omo......odtwemmoo','.omo.....odtmmmmee','..omooooooollllloo','..ommmmmmmrrrrro..','...ommmmmmmmmlo...','...ommmmmmmmllo...','...omdllllldmlo...'], ['...omoomo.omoomo..','...omo.omo.omoomo.','...oo...oo..oo.oo.'], ['....omomo..omomo..','....omomo..omomo..','....oo.oo..oo.oo..']],
-    ['Ghost Kitty Leash',     155000, 420, { o:'#202848', m:'#dce8ff', l:'#ffffff', d:'#98b0dc', e:'#58e8ff', r:'#a468f0', p:'#ffa8d0' }, ['oo.......oo...oo..','omo......omo.omo..','.omo.....ommmmmo..','.omo.....omeomeo..','.omo.....ommplmo..','..omoooooomllllo..','..ommdmmdmrrrrro..','...ommdmmdmmllo...','...ommmmmmmmllo...','...omllllllmmo....'], ['...omoomo.omomo...','...oo..oo..oo.oo..'], ['....omomo..omo....','....oo.oo..ooo....']],
-    ['Emerald Slime Leash',    65000, 320, { o:'#083018', m:'#38c860', l:'#b8ffc8', d:'#1c8038', w:'#ffffff', e:'#102018', r:'#f4c428' }, ['................','.....oooooo.....','...oommmmmmoo...','..omllmmmmmmmo..','..omlmmwemweMo..'.replace('M','m'),'.ommmmmeemeemmo.','.ommmmmmmmmmmdo.','.orrrrrrrrrrrro.','.ommmmmdddmmmdo.'], ['.oddmmmmmmmmddo.','..oooooooooooo..'], ['.omdmmmmmmmmdmo.','oddddddddddddddo','.oooooooooooooo.']],
-    ['Celestial Phoenix Pet',1500000, 820, { o:'#101438', m:'#5c84ff', l:'#ffffff', d:'#2c44a8', w:'#ffe458', v:'#78f8ff', e:'#ffffff', k:'#101820', r:'#ff50c8' }, ['..........y..y....','.........ommmmo...','.........omekmmoo.','.........omkkmmmmo','......oo.ommlllllo','o....owvoommllooo.','oo..owwvormmro....','.omoowwvommmo.....','..ommmmmmmmllo....','...omdmmmmlllo....','....oommmllmo.....'].map(s => s.replace(/y/g, 'r')), ['.....omo.omo......','.....oo..oo.......'], ['......oo..oo......']],
+  // 9. 24 Rare & Mythic Leash-Free Pets (including Nyan Cat + Realistic Turtle!)
+  const TURTLE_BODY = [
+    '.......oooooooo.......',
+    '.....oollmmmmmdoo.....',
+    '....olmdmmllmmmdmo....',
+    '...olmdmddddddmmdmo...',
+    '..olmmllmmllmmllmmmooo',
+    '..oddddddddddddddoogho',
+    '..obbbbbbbbbbbbbboogkw',
+    '...occccccccccccooggho',
+    'o..occccccccccccooooo.',
   ];
-  for (const [name, price, rare, pal, body, a, b] of petDefs) {
+  const TURTLE_A = [
+    '.ooo..ogggo..ogggo....',
+    '.....oghhgo..oghhgo...',
+    '.....ooooo...ooooo....',
+  ];
+  const TURTLE_B = [
+    '.ooo...ogggo..ogggo...',
+    '.......oghhgo..oghhgo.',
+    '.......ooooo...ooooo..',
+  ];
+
+  const NYAN_PAL = { o:'#101420', t:'#f4c88c', p:'#ff94d8', s:'#e03088', g:'#98a0ac', l:'#dce0e8', k:'#101420', w:'#ffffff', r:'#ff7098' };
+  const NYAN_BODY = [
+    '...oooooooooooooo.....',
+    '..ottttttttttttttto...',
+    '..otpppppspppspppto...',
+    '..otpppsppppppp.ooo...',
+    '..otppppppspppoogglo..',
+    'o.otpppspppppooggllgo.',
+    'oooopppppppppogkwgkwgo',
+    '.oootttttttttogggrgrgo',
+    '...ooooooooooogggggggo',
+    '..............ooooooo.',
+  ];
+
+  const petDefs = [
+    ['Golden Dragon',   420000, 560, { o:'#5c3804', m:'#f4c428', l:'#fff8a8', d:'#b87c0c', w:'#ffffff', v:'#ff7038', e:'#ffffff', k:'#101820', r:'#dc2838' }, ['..........y..y....','.........ommmmo...','.........omekmmoo.','.........omkkmmmmo','......oo.ommlllllo','o....owvoommllooo.','oo..owwvormmro....','.omoowwvommmo.....','..ommmmmmmmllo....','...omdmmmmlllo....','....oommmllmo.....'].map(s => s.replace(/y/g, 'r')), ['.....omo.omo......','.....oo..oo.......'], ['......oo..oo......'], true, false],
+    ['Void Phoenix',    680000, 640, { o:'#18082c', m:'#8c40dc', l:'#e4b4ff', d:'#481c80', w:'#ff68f0', v:'#a828a8', e:'#ffffff', k:'#101820', r:'#38e8ff' }, ['..........y..y....','.........ommmmo...','.........omekmmoo.','.........omkkmmmmo','......oo.ommlllllo','o....owvoommllooo.','oo..owwvormmro....','.omoowwvommmo.....','..ommmmmmmmllo....','...omdmmmmlllo....','....oommmllmo.....'].map(s => s.replace(/y/g, 'r')), ['.....omo.omo......','.....oo..oo.......'], ['......oo..oo......'], true, false],
+    ['Cyber Drone',     185000, 440, { o:'#0c1824', m:'#385068', l:'#98b8d4', d:'#1c2c3c', c:'#38e8ff', w:'#ffffff', r:'#ff40c0' }, ['......oooooo......','....oolllllmoo....','...olmmccccmmdo...','..olmmcwwwwcmmdo..','..olmmccccccmmdo..','...olmmmmmmmmdo...','....orrrrrrrro....','.....oooooooo.....'], ['....oo......oo....','....oo......oo....'], ['.....oo....oo.....','.....oo....oo.....'], true, false],
+    ['Frost Fox',       125000, 390, { o:'#183c60', m:'#7cd4fc', l:'#e8fbff', d:'#3c90d0', e:'#101820', w:'#ffffff', r:'#ff5088', t:'#ffffff' }, ['...........oooo...','..........oddmmo..','oo.......oddmmmmo.','omo......odlwemmoo','.omo.....odllmmmee','..omooooooollllloo','..ommmmmmmrrrrro..','...ommmmmmmmmlo...','...ommmmmmmmllo...','...omdllllldmlo...'], ['...omoomo.omoomo..','...omo.omo.omoomo.','...oo...oo..oo.oo.'], ['....omomo..omomo..','....omomo..omomo..','....oo.oo..oo.oo..'], false, false],
+    ['Baby Unicorn',    240000, 480, { o:'#4c1848', m:'#ffffff', l:'#fff0fc', d:'#dcd0e4', e:'#241030', w:'#ffe858', r:'#ff68b8', t:'#78e8ff' }, ['..........ww......','..........oddmmo..','oo.......oddmmmmo.','omo......odtwemmoo','.omo.....odtmmmmee','..omooooooollllloo','..ommmmmmmrrrrro..','...ommmmmmmmmlo...','...ommmmmmmmllo...','...omdllllldmlo...'], ['...omoomo.omoomo..','...omo.omo.omoomo.','...oo...oo..oo.oo.'], ['....omomo..omomo..','....omomo..omomo..','....oo.oo..oo.oo..'], false, false],
+    ['Ghost Kitty',     155000, 420, { o:'#202848', m:'#dce8ff', l:'#ffffff', d:'#98b0dc', e:'#58e8ff', r:'#a468f0', p:'#ffa8d0' }, ['oo.......oo...oo..','omo......omo.omo..','.omo.....ommmmmo..','.omo.....omeomeo..','.omo.....ommplmo..','..omoooooomllllo..','..ommdmmdmrrrrro..','...ommdmmdmmllo...','...ommmmmmmmllo...','...omllllllmmo....'], ['...omoomo.omomo...','...oo..oo..oo.oo..'], ['....omomo..omo....','....oo.oo..ooo....'], false, false],
+    ['Emerald Slime',    65000, 320, { o:'#083018', m:'#38c860', l:'#b8ffc8', d:'#1c8038', w:'#ffffff', e:'#102018', r:'#f4c428' }, ['................','.....oooooo.....','...oommmmmmoo...','..omllmmmmmmmo..','..omlmmwemweMo..'.replace('M','m'),'.ommmmmeemeemmo.','.ommmmmmmmmmmdo.','.orrrrrrrrrrrro.','.ommmmmdddmmmdo.'], ['.oddmmmmmmmmddo.','..oooooooooooo..'], ['.omdmmmmmmmmdmo.','oddddddddddddddo','.oooooooooooooo.'], false, false],
+    ['Celestial Phoenix',1500000,820, { o:'#101438', m:'#5c84ff', l:'#ffffff', d:'#2c44a8', w:'#ffe458', v:'#78f8ff', e:'#ffffff', k:'#101820', r:'#ff50c8' }, ['..........y..y....','.........ommmmo...','.........omekmmoo.','.........omkkmmmmo','......oo.ommlllllo','o....owvoommllooo.','oo..owwvormmro....','.omoowwvommmo.....','..ommmmmmmmllo....','...omdmmmmlllo....','....oommmllmo.....'].map(s => s.replace(/y/g, 'r')), ['.....omo.omo......','.....oo..oo.......'], ['......oo..oo......'], true, false],
+    // 16 brand-new cool pets (771..786):
+    ['Nyan Cat',        950000, 780, NYAN_PAL, NYAN_BODY, ['....oggo..oggo....','....oooo..oooo....'], ['...oggo....oggo...','...oooo....oooo...'], true, true],
+    ['Realistic Turtle',180000, 410, { o:'#182010', b:'#342c18', d:'#4c4020', m:'#786834', l:'#c8ac5c', c:'#d8cca0', g:'#588444', h:'#84b464', k:'#101408', w:'#ffffff' }, TURTLE_BODY, TURTLE_A, TURTLE_B, false, false],
+    ['Golden Turtle',   620000, 610, { o:'#4c2c04', b:'#8c5808', d:'#b87c10', m:'#f4c428', l:'#fff8a8', c:'#ffe89c', g:'#28984c', h:'#68e88c', k:'#101810', w:'#ffffff' }, TURTLE_BODY, TURTLE_A, TURTLE_B, false, false],
+    ['Cyber Wolf',      320000, 490, { o:'#0c1420', m:'#34445c', l:'#7c94b4', d:'#1c2838', e:'#38e8ff', w:'#ffffff', r:'#38e8ff', t:'#e8ffff' }, ['...........oooo...','..........oddmmo..','oo.......oddmmmmo.','omo......odcwemmoo','.omo.....odllmmmee','..omooooooollllloo','..ommmmmmmrrrrro..','...ommmmmmmmmlo...','...ommmmmmmmllo...','...omdllllldmlo...'].map(s => s.replace(/c/g,'e')), ['...omoomo.omoomo..','...omo.omo.omoomo.','...oo...oo..oo.oo.'], ['....omomo..omomo..','....omomo..omomo..','....oo.oo..oo.oo..'], false, false],
+    ['Shadow Panther',  280000, 470, { o:'#080610', m:'#28203c', l:'#5c4880', d:'#141024', e:'#c858ff', w:'#ffffff', r:'#a468f0', p:'#f488c8' }, ['oo.......oo...oo..','omo......omo.omo..','.omo.....ommmmmo..','.omo.....omeomeo..','.omo.....ommplmo..','..omoooooomllllo..','..ommdmmdmrrrrro..','...ommdmmdmmllo...','...ommmmmmmmllo...','...omllllllmmo....'], ['...omoomo.omomo...','...oo..oo..oo.oo..'], ['....omomo..omo....','....oo.oo..ooo....'], false, false],
+    ['Golden Griffin',  750000, 660, { o:'#4c2804', m:'#f4c428', l:'#fff8a8', d:'#b4780c', w:'#ffffff', v:'#e08c28', e:'#ffffff', k:'#101420', r:'#ff4058' }, ['..........y..y....','.........ommmmo...','.........omekmmoo.','.........omkkmmmmo','......oo.ommlllllo','o....owvoommllooo.','oo..owwvormmro....','.omoowwvommmo.....','..ommmmmmmmllo....','...omdmmmmlllo....','....oommmllmo.....'].map(s => s.replace(/y/g, 'r')), ['.....omo.omo......','.....oo..oo.......'], ['......oo..oo......'], true, false],
+    ['Cosmic Owl',      410000, 520, { o:'#101030', m:'#384490', l:'#98b0ff', d:'#202860', e:'#101420', b:'#ffd840', r:'#ff80d0' }, ['.....ooooo...','....ommmmmo..','...ommllmllo.','...ommlelelo.','...ommllbbbb.','...omrrrrro..','..ommmlllllo.','.omdmllllllo.','.odomllllllo.','..o.omlllllo.','....ommllllo.'], ['.....bbobbo..','....bbb.bbb..'], ['....bbo.obb..','...bbb..bbb..'], true, false],
+    ['Baby T-Rex',      240000, 450, { o:'#0c2c14', m:'#38a848', l:'#98ec78', d:'#1c6c28', c:'#f4f0b8', w:'#ffffff', k:'#101810' }, ['........oooooo....','.......ommmmmdo...','......ommmwkmdo...','......ommmmmmmmo..','oo....ommmddddo...','omo..ommmmo.......','.omoommmmccdo.....','..ommmmmccccdo....','...ommmmcccdo.....','....ommmccdo......'], ['.....omoo..omoo...','.....ooo....ooo...'], ['......omoo.omoo...','......ooo...ooo...'], false, false],
+    ['Red Panda',       195000, 420, { o:'#341004', m:'#d85820', l:'#ffa858', d:'#8c2c0c', e:'#101018', w:'#fff8ec', r:'#482414', t:'#fff8ec' }, ['...........oooo...','..........oddmmo..','oo.......oddmmmmo.','omo......odtwemmoo','.omo.....odtmmmmee','..omooooooollllloo','..ommmmmmmrrrrro..','...ommmmmmmmmlo...','...ommmmmmmmllo...','...omdllllldmlo...'], ['...omoomo.omoomo..','...omo.omo.omoomo.','...oo...oo..oo.oo.'], ['....omomo..omomo..','....omomo..omomo..','....oo.oo..oo.oo..'], false, false],
+    ['Nine-Tails Kitsune',880000,720,{ o:'#3c1824', m:'#ffffff', l:'#fff8fc', d:'#e0ccd8', e:'#f03048', w:'#ffffff', r:'#f4c428', t:'#ffd8ec' }, ['..........oooo....','.........oddmmo...','www......oddmmmmo.','wwl......odlwemmoo','.wwm.....odllmmmee','..wmoooooollllloo.','..ommmmmmmrrrrro..','...ommmmmmmmmlo...','...ommmmmmmmllo...','...omdllllldmlo...'], ['...omoomo.omoomo..','...omo.omo.omoomo.','...oo...oo..oo.oo.'], ['....omomo..omomo..','....omomo..omomo..','....oo.oo..oo.oo..'], false, false],
+    ['Spark Bunny',     350000, 495, { o:'#4c3004', m:'#ffe038', l:'#fff898', d:'#d89814', e:'#14141c', w:'#ffffff', r:'#ff4058', t:'#3c2404' }, ['..tt.......tt.....','..mm.......mm.....','.ommo.....ommo....','.ommmmmooommmmo...','.ommkeommmkeommo..','.omrrmmmmmmrrmmo..','..ommmmmmmmmmmo...','...ommdmmmddmo....'], ['...omoomo.omomo...','...oo..oo..oo.oo..'], ['....omomo..omo....','....oo.oo..ooo....'], false, false],
+    ['Crystal Guardian',520000, 580, { o:'#0c3858', m:'#38d8ff', l:'#ffffff', d:'#1880c0', c:'#a8f4ff', w:'#ffffff', r:'#ffe460' }, ['.......oo.........','......ollo........','.....olccmo.......','....olccwwmo......','...olccwwwwmo.....','..olccccccccdo....','...olmmmmmmddo....','....olmmmmddo.....','.....ommmdo.......','......omdo........','.......oo.........'], ['....oo......oo....','....oo......oo....'], ['.....oo....oo.....','.....oo....oo.....'], true, false],
+    ['Mini Mecha Bot',  290000, 480, { o:'#1c2434', m:'#6c7c98', l:'#c8d8ec', d:'#3c4c64', c:'#38e8ff', w:'#ffffff', r:'#ff9020' }, ['......oooo........','......occo........','....ooooooooo.....','...olllllllmdo....','...olmccwwcmmdo...','...olmcccccmmdo...','...ommmmmmmmddo...','....ooooooooo.....','.....orrrrro......'], ['......orooro......','.......oooo.......'], ['......orrrro......','.......oooo.......'], true, false],
+    ['Inferno Hound',   480000, 550, { o:'#200808', m:'#381818', l:'#ff8028', d:'#180c0c', e:'#ffe840', w:'#ffffff', r:'#ff3018', t:'#ffb838' }, ['...........oooo...','..........oddmmo..','oo.......oddmmmmo.','omo......odlwemmoo','.omo.....odllmmmee','..omooooooollllloo','..ommmmmmmrrrrro..','...ommmmmmmmmlo...','...ommmmmmmmllo...','...omdllllldmlo...'], ['...omoomo.omoomo..','...omo.omo.omoomo.','...oo...oo..oo.oo.'], ['....omomo..omomo..','....omomo..omomo..','....oo.oo..oo.oo..'], false, false],
+    ['Celestial Koi',   440000, 530, { o:'#6c2c04', m:'#ff9820', l:'#fff4a8', d:'#c8480c', w:'#ffffff', k:'#101420', r:'#ff4058' }, ['.......ooooo......','....oollllmmmo....','..oolmmmmmmmmmdo..','oolmmmllmmmlmmwkmo','olmmmmmmmmmmmmkmdo','..oolmmmmmmmmmdo..','....oolmmmmmmdo...','.......ooooo......'], ['..oo............oo','...oo..........oo.'], ['...oo..........oo.','..oo............oo'], true, false],
+    ['Astral Dragon',  1800000, 880, { o:'#0c0c34', m:'#3848b8', l:'#b8d4ff', d:'#1c246c', w:'#ffe860', v:'#ff68e8', e:'#ffffff', k:'#101820', r:'#78f8ff' }, ['..........y..y....','.........ommmmo...','.........omekmmoo.','.........omkkmmmmo','......oo.ommlllllo','o....owvoommllooo.','oo..owwvormmro....','.omoowwvommmo.....','..ommmmmmmmllo....','...omdmmmmlllo....','....oommmllmo.....'].map(s => s.replace(/y/g, 'r')), ['.....omo.omo......','.....oo..oo.......'], ['......oo..oo......'], true, true],
+  ];
+  for (const [name, price, rare, pal, body, a, b, fly, rainbow] of petDefs) {
     const id = alloc();
-    defs.push({ id, name, slot:'pet', cat:'pet', price, rare, info:'A prestigious companion pet that follows you everywhere!', pet: { pal, body, a, b } });
+    defs.push({ id, name, slot:'pet', cat:'pet', price, rare, info: rainbow ? 'Leaves a magical rainbow trail as it moves!' : 'A loyal companion pet that follows you everywhere without a leash!', pet: { pal, body, a, b, fly, rainbow } });
+  }
+
+  // 10. 20 Brand-New Ultra-Cool Hats (Nyan Cat Hat, Realistic Turtle Hat, Flame Crown, etc.)
+  const moreHats = [
+    ['Nyan Cat Hat', 380000, 610, [3, 0, -9, [
+      '....oooooooooooo.....',
+      '...ottttttttttttto...',
+      '...otpppspppspppto...',
+      '...otpppppspppoooglo.',
+      '...otpppsppppooggllgo',
+      'o..otppppppppogkwgkwg',
+      'oo.otttttttttogggrgrg',
+      '..ooooooooooogggggggo',
+      '.............ooooooo.',
+    ], NYAN_PAL]],
+    ['Realistic Turtle Hat', 145000, 440, [3, -1, -8, [
+      '......oooooooo.......',
+      '....oollmmmmmdoo.....',
+      '...olmdmmllmmmdmo....',
+      '..olmdmddddddmmdmo...',
+      '.olmmllmmllmmllmmmooo',
+      '.odddddddddddddddoogho',
+      '.obbbbbbbbbbbbbboogkw',
+      '..oooooooooooooooogho',
+      '.................oooo',
+    ], { o:'#182010', b:'#342c18', d:'#4c4020', m:'#786834', l:'#c8ac5c', g:'#588444', h:'#84b464', k:'#101408', w:'#ffffff' }]],
+    ['Crown of Flames', 720000, 740, [3, 1, -9, [
+      '..y....yy....y...',
+      '.ywy..ywwy..ywy..',
+      '.ryr..ryyr..ryr..',
+      'orryrorryroryrro.',
+      'ommmmmmmmmmmmmmo.',
+      'oggggggggggggggo.',
+      '.oooooooooooooo..',
+    ], { o:'#3c0804', y:'#ffe448', w:'#ffffff', r:'#ff5018', m:'#d02010', g:'#f4c428' }]],
+    ['Galaxy Top Hat', 260000, 520, [3, 1, -10, [
+      '....oooooooooo.....',
+      '...ollllylllmdo....',
+      '...olmmmmmymmdo....',
+      '...olyymmmmmmdo....',
+      '...olmmmmmmmmdo....',
+      '...occcccccccco....',
+      '.ooolmmmmmmmmdooo..',
+      'ollllllllllllllmdo.',
+      '.oooooooooooooooo..',
+    ], { o:'#0c0c2c', l:'#5c6cd8', m:'#283088', d:'#141850', c:'#78f8ff', y:'#ffe860' }]],
+    ['Valkyrie Winged Helm', 490000, 650, [3, -1, -7, [
+      'ww.............ww....',
+      'wll...oooooo..wll....',
+      'wll..olllllmdowll....',
+      '.wlwolmmmmmmmdwll....',
+      '..ggolmmmgggmmmdgg...',
+      '..olllmmgggggmmdddo..',
+      '.olmmmmmmmmmmmmmmdo..',
+      '..oooooooooooooooo...',
+    ], { o:'#28344c', l:'#ffffff', m:'#b8cce4', d:'#647898', g:'#f4c428', w:'#fff8d0' }]],
+    ['Steampunk Goggles Hat', 115000, 410, [3, 1, -4, [
+      '...ooooooooooooooo...',
+      '..olllllllllllllmdo..',
+      '.oggccogggggoggccog..',
+      '.ogcwcogggggogcwcog..',
+      '.oggccogggggoggccog..',
+      '.ommmmmmmmmmmmmmddo..',
+      '..oooooooooooooooo...',
+    ], { o:'#3c1c08', l:'#c8844c', m:'#8c5424', d:'#5c3414', g:'#f4c428', c:'#38e8ff', w:'#ffffff' }]],
+    ['Cyberpunk Visor Cap', 88000, 380, [3, -2, -3, [
+      '.......ooooooooo......',
+      '.....oolllllllmdo.....',
+      '....olmmmmmmmmmdo.....',
+      '..ooocccccccccccooo...',
+      '.olllmmmmmmmmmmmmmmo..',
+      '..oooooooooooooooooo..',
+    ], { o:'#0c1420', l:'#404c64', m:'#202838', d:'#141824', c:'#38e8ff' }]],
+    ['Neon Cat Headphones', 135000, 430, [3, 1, -4, [
+      '..ooo.........ooo....',
+      '.olcco.......olcco...',
+      '.olccoooooooooclco...',
+      'ollllllllllllllmdo...',
+      'olmoooooooooooommdo..',
+      '.oo...........occco..',
+      '..............ocwco..',
+      '...............ooo...',
+    ], { o:'#180828', l:'#7c48a8', m:'#48246c', d:'#2c1444', c:'#ff48d0', w:'#ffffff' }]],
+    ['Mushroom Cap', 65000, 340, [3, 0, -7, [
+      '.....oooooooooo......',
+      '...oollwwlllwwloo....',
+      '..ollwwwllllwwwldo...',
+      '.olllmmmmmmmmmmmmdo..',
+      '.olmmwwmmmmmmwwmmddo.',
+      '.ommmmmmmmmmmmmmmddo.',
+      '..ooooooooooooooooo..',
+    ], { o:'#4c0810', l:'#ff6070', m:'#e02438', d:'#9c1020', w:'#fff8f0' }]],
+    ['Shark Hood', 95000, 390, [3, 1, -6, [
+      '.......ooooo.........',
+      '......olllmo.........',
+      '....oolmmmmmdoo......',
+      '..oolllllllllmdo.....',
+      '.olllmmmmmmmmddo.....',
+      '.olwwoooooowwmmdo....',
+      '.oww........owddo....',
+      '.oo..........ooo.....',
+    ], { o:'#14283c', l:'#7cb0d8', m:'#487ca4', d:'#2c5478', w:'#ffffff' }]],
+    ['Dino Hood', 90000, 385, [3, 1, -6, [
+      '.....yy...yy...yy....',
+      '....ollllllllmdo.....',
+      '..oolmmmmmmmmmddo....',
+      '.olllmmmmmmmmmmddo...',
+      '.olwwoooooooowwmmdo..',
+      '.oww..........owddo..',
+      '.oo............ooo...',
+    ], { o:'#0c3018', l:'#78e868', m:'#38a844', d:'#1c6c28', y:'#ffe048', w:'#ffffff' }]],
+    ['Dragon Skull Helm', 640000, 710, [3, 0, -7, [
+      '.gg.............gg...',
+      '.gyg...oooooo..gyg...',
+      '..gygoolllllmdoggo...',
+      '...oolllllllllmmdo...',
+      '..olllrrlllrrlmddo...',
+      '..ollrrrrrrrrlmddo...',
+      '...ooowwwwwwwoooo....',
+    ], { o:'#2c2420', l:'#fff8ec', m:'#dcd0c0', d:'#a89c8c', g:'#e8dcc4', y:'#ffffff', r:'#ff3040', w:'#ffffff' }]],
+    ['Royal Crimson Beret', 48000, 290, [3, 2, -4, [
+      '......ooooooo........',
+      '....oolllllmdoo......',
+      '...olllmmmggmddo.....',
+      '..olmmmmmmmmmmddo....',
+      '...ooooooooooooo.....',
+    ], { o:'#3c0814', l:'#f04864', m:'#b81c38', d:'#740c20', g:'#f4c428' }]],
+    ['Detective Fedora', 55000, 310, [3, -1, -6, [
+      '.....ooooooooooo.....',
+      '....olllllllllmdo....',
+      '....olmmmmmmmmmdo....',
+      '....ogggggggggggo....',
+      '.oooolmmmmmmmmmdooo..',
+      'olllllllllllllllmdo..',
+      '.ooooooooooooooooo...',
+    ], { o:'#201814', l:'#786454', m:'#544438', d:'#382c24', g:'#f4c428' }]],
+    ['Astral Witch Hat', 310000, 560, [3, -3, -11, [
+      '..........oooo..........',
+      '.........olllmo.........',
+      '........olmmmmmo........',
+      '.......olmmymmmmo.......',
+      '......olmmmmmmmmdo......',
+      '......oggggggggggo......',
+      '..oooolllllllllmmdooo...',
+      '.olllllllllllllllllmdo..',
+      '..ooooooooooooooooooo...',
+    ], { o:'#180c38', l:'#8c58e8', m:'#4c249c', d:'#28105c', g:'#78f8ff', y:'#ffe860' }]],
+    ['Gold Fiesta Sombrero', 165000, 460, [3, -4, -7, [
+      '.......oooooooo.........',
+      '......olllllllmo........',
+      '......olmmgggmmdo.......',
+      '..oooolllgggggmmdoooo...',
+      '.olllllllllllllllllmdo..',
+      '.ogggggggggggggggggggo..',
+      '..ooooooooooooooooooo...',
+    ], { o:'#181414', l:'#4c403c', m:'#282020', d:'#141010', g:'#f4c428' }]],
+    ['Emerald Archmage Hat', 275000, 535, [3, -2, -10, [
+      '.........oooo..........',
+      '........olllmo.........',
+      '.......olmmcmmo........',
+      '......olmmcwcmo........',
+      '.....olmmmcccmddo......',
+      '.....oggggggggggo......',
+      '...ooolllllllllmmdooo..',
+      '.olllllllllllllllllmdo.',
+      '..ooooooooooooooooooo..',
+    ], { o:'#083018', l:'#4cd878', m:'#209448', d:'#105c2c', g:'#f4c428', c:'#88ffc8', w:'#ffffff' }]],
+    ['Frost Crystal Crown', 540000, 670, [3, 2, -8, [
+      '..w.....w.....w..',
+      '.wcw...wcw...wcw.',
+      'occco.occco.occco',
+      'ollllllllllllllllo',
+      'ommmccmmmmccmmmmmo',
+      '.oooooooooooooooo.',
+    ], { o:'#103458', l:'#e8fbff', m:'#58b8f4', c:'#ffffff', w:'#c8f4ff' }]],
+    ['Shadow Ninja Hood', 150000, 450, [3, 1, -2, [
+      '...ooooooooooooooo...',
+      '..olllllllllllllmdo..',
+      '.olmmmmmmmmmmmmmddo..',
+      '.olrrmmmmmmmmmmmddo..',
+      '.olmoooooooooooomdo..',
+      '..ommmmmmmmmmmmmddo..',
+      '...oooooooooooooo....',
+    ], { o:'#0c0c14', l:'#3c445c', m:'#202434', d:'#141620', r:'#ff3048' }]],
+    ['Emperor Sun Crown', 1600000, 920, [3, 0, -10, [
+      '..y...y...y...y...y..',
+      '..ywy.ywy.ywy.ywy.y..',
+      '..yyy.yyy.yyy.yyy.yy.',
+      '.gyyygyyygyyygyyygyg.',
+      '.glllllllllllllllllg.',
+      '.gmrrrmmrrrmmrrrmmmg.',
+      '..ooooooooooooooooo..',
+    ], { o:'#5c3004', g:'#f4c428', l:'#fffce0', m:'#e0a018', y:'#ffe448', w:'#ffffff', r:'#ff3048' }]],
+  ];
+  for (const [name, price, rare, part] of moreHats) {
+    const id = alloc();
+    defs.push({ id, name, slot:'head', cat:'hair', price, rare, info:`Collector's ${name.toLowerCase()}.`, part, iconFromPart:true });
   }
 
   return { defs, extraDyes: EXTRA_DYES };
@@ -778,14 +1028,7 @@ function buildLuxuryAssets(helpers) {
       const legs = k => crop(rows([...body, ...k], pal));
       petSprites[`pet_${d.id}_0`] = legs(a);
       petSprites[`pet_${d.id}_1`] = legs(b);
-      const p = petSprites[`pet_${d.id}_0`], w = p.w + 8, h = p.h + 6;
-      icons['gear_' + d.id] = img(w, h, (x, y) => {
-        const k = (y - 6) * p.w + x;
-        if (y >= 6 && x < p.w && p.d[k * 4 + 3]) return '#' + [0, 1, 2].map(c => p.d[k * 4 + c].toString(16).padStart(2, '0')).join('');
-        const dist = Math.hypot(x - w + 5, y - 4);
-        if (dist < 4.4 && dist > 2.4) return '#f4c428';
-        return x > p.w - 6 && x < w - 4 && Math.abs(y - (7 + (w - 4 - x) * .5)) < 1 ? '#ffe870' : null;
-      });
+      icons['gear_' + d.id] = petSprites[`pet_${d.id}_0`];
     }
   }
 
