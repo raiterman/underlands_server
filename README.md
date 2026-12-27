@@ -35,7 +35,7 @@ Paketler ve dolar fiyatları `cpp/src/sim.hpp` içindeki `PACKS` tablosunda. İa
 
 ## Yönetim paneli
 
-Adres: `https://underlands.octotech.az/admin`, kullanıcı adı `alidev`. Oyuncuları, seviye, XP, gem ve eşyaları gösterip düzenler, gem ve paket yollar, moderatör atar. Moderatörler oyunda `/kick isim`, `/mute isim dakika` ve `/unmute isim` kullanır.
+Adres: `https://underlands.octotech.az/admin`, kullanıcı adı `alidev`. Oyuncuları, seviye, XP, gem ve eşyaları gösterip düzenler, gem ve paket yollar, moderatör atar. Moderatörler oyunda `/kick isim`, `/mute isim dakika`, `/unmute isim`, `/invis` (görünmezlik) ve `/noclip` (blokların içinden uçma) kullanır, kilitli dünyalarda ve bedrock dahil her bloğu kırar.
 
 Depoda parolanın yalnızca tuzlanmış özeti var. Parolayı değiştirmek için `python3 tools/admin_password.py` çalıştır: yeni parola `admin-password.txt` dosyasına yazılır (git'e girmez), ekrana çıkan değeri sunucuda `ADMIN_HASH` olarak ayarla. `ADMIN_HASH=off` paneli kapatır.
 
