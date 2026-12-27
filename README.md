@@ -1,6 +1,6 @@
-# underlands_server
+# Blocksprout
 
-Underlands: oyun (C++20, SDL2) ve çevrimiçi sunucusu.
+Blocksprout (eski adıyla Underlands): oyun (C++20, SDL2) ve çevrimiçi sunucusu.
 
 ## Derleme
 
@@ -10,11 +10,15 @@ cmake -S cpp -B cpp/build -DCMAKE_PREFIX_PATH=/opt/homebrew && cmake --build cpp
 
 ## Yeni sürüm yayınlama
 
-1. `tools/release.sh` çalıştır. Sürümü bir artırır, testleri koşar, `update/` klasörünü ve ilk kurulum için `dist/Underlands-mac.zip` dosyasını hazırlar.
+1. `tools/release.sh` çalıştır. Sürümü bir artırır, testleri koşar, `update/` klasörünü ve ilk kurulum için `dist/Blocksprout-mac.zip` dosyasını hazırlar.
 2. `cpp/VERSION` ve `update/` klasörünü commit edip push et.
 3. Sunucuyu yeniden kur (Portainer: pull and redeploy).
 
 Açık oyunlar yeniden bağlanınca yeni sürümü indirir, SHA-256 ile doğrular ve kendini yeniler. Açılamayan sürüm bir daha denenmez, kurulu sürüme dönülür. Paket şimdilik yalnızca Apple silicon Mac için hazırlanır.
+
+## Steam
+
+`tools/release.sh` Steam için ayrı bir uygulama da hazırlar: `dist/steam/Blocksprout.app`. Bu sürümde video reklamı ve kendini güncelleme kapalıdır. Steam ödüllü reklama izin vermez, güncellemeyi de kendisi dağıtır.
 
 ## Ödüllü video (ayeT-Studios)
 

@@ -26,13 +26,18 @@ json.dump({'v': v, 'files': sorted(L, key=lambda f: f['p'])}, open(out+'/manifes
 P
 mkdir -p update dist; if [[ -d update/$plat ]]; then mv update/$plat $work/eski; fi; mv $out update/$plat
 # the app people install once
-app=$work/Underlands.app/Contents; mkdir -p $app/MacOS $app/Resources; cp -R update/$plat/underlands update/$plat/lib $app/MacOS/; cp -R update/$plat/assets $app/Resources/
+app=$work/Blocksprout.app/Contents; mkdir -p $app/MacOS $app/Resources; cp -R update/$plat/underlands update/$plat/lib $app/MacOS/; cp -R update/$plat/assets $app/Resources/
 set=$work/i.iconset; mkdir $set; for s in 16 32 128 256 512; do sips -z $s $s icon.png --out $set/icon_${s}x$s.png >/dev/null; sips -z $((s*2)) $((s*2)) icon.png --out $set/icon_${s}x$s@2x.png >/dev/null; done; iconutil -c icns $set -o $app/Resources/icon.icns
 min=$(otool -l update/$plat/lib/libSDL2.dylib | awk '/minos/{print $2; exit}')
 cat > $app/Info.plist <<X
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0"><dict><key>CFBundleName</key><string>Underlands</string><key>CFBundleIdentifier</key><string>az.octotech.underlands</string><key>CFBundleExecutable</key><string>underlands</string><key>CFBundleIconFile</key><string>icon</string><key>CFBundlePackageType</key><string>APPL</string><key>CFBundleShortVersionString</key><string>$v</string><key>CFBundleVersion</key><string>$v</string><key>LSMinimumSystemVersion</key><string>$min</string><key>NSHighResolutionCapable</key><true/></dict></plist>
+<plist version="1.0"><dict><key>CFBundleName</key><string>Blocksprout</string><key>CFBundleIdentifier</key><string>az.octotech.blocksprout</string><key>CFBundleExecutable</key><string>underlands</string><key>CFBundleIconFile</key><string>icon</string><key>CFBundlePackageType</key><string>APPL</string><key>CFBundleShortVersionString</key><string>$v</string><key>CFBundleVersion</key><string>$v</string><key>LSMinimumSystemVersion</key><string>$min</string><key>NSHighResolutionCapable</key><true/></dict></plist>
 X
-codesign --force -s - $work/Underlands.app 2>/dev/null; ditto -c -k --keepParent $work/Underlands.app dist/Underlands-mac.zip; [[ -d dist/Underlands.app ]] && mv dist/Underlands.app $work/eski.app; mv $work/Underlands.app dist/
-echo "Sürüm $v hazır: update/$plat ($(du -sh update/$plat | cut -f1)), dist/Underlands.app"
+codesign --force -s - $work/Blocksprout.app 2>/dev/null; ditto -c -k --keepParent $work/Blocksprout.app dist/Blocksprout-mac.zip; [[ -d dist/Blocksprout.app ]] && mv dist/Blocksprout.app $work/eski.app; mv $work/Blocksprout.app dist/
+# the same app for Steam: no ads and no self-update, Steam does the updating
+cmake -S cpp -B $work/s -DSTEAM=ON -DCMAKE_PREFIX_PATH=/opt/homebrew -DOPENSSL_ROOT_DIR=/opt/homebrew/opt/openssl@3 -DOPENSSL_USE_STATIC_LIBS=TRUE >/dev/null; cmake --build $work/s -j8 --target underlands >/dev/null
+[[ -d dist/steam ]] && mv dist/steam $work/eski-steam; mkdir -p dist/steam; cp -R dist/Blocksprout.app dist/steam/; bin=dist/steam/Blocksprout.app/Contents/MacOS/underlands; cp $work/s/underlands $bin; install_name_tool -change $sdl @executable_path/lib/libSDL2.dylib $bin; codesign --force -s - $bin 2>/dev/null; codesign --force -s - dist/steam/Blocksprout.app 2>/dev/null
+echo "Sürüm $v hazır: update/$plat ($(du -sh update/$plat | cut -f1)), dist/Blocksprout.app"
+
+rm -rf -- "${work:?}"

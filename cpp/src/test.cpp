@@ -18,19 +18,19 @@ int main() {
   World& w = *h.worlds["KALE"]; Player& a = w.players.at(1); auto& inv = a.prof->inv; const int key = GY*WW+52;
   // block, then the wall behind it
   w.map[key] = 1; for (int n = 0; n < 2; n++) at(1, "hit", 52, GY); CHECK(w.map[key] == 1 && last(2, "dmg")["n"].i() == 2); at(1, "hit", 52, GY); CHECK(!w.map[key] && w.bg[key] == CAVE); for (int n = 0; n < 3; n++) at(1, "hit", 52, GY); CHECK(!w.bg[key]);
-  at(1, "hit", 90, GY); CHECK(w.map[GY*WW+90] == last(1, "welcome")["map"].a[GY*WW+90].i()); at(1, "hit", SPAWN, GY); CHECK(last(1, "msg")["s"].s == "Ana kaya kırılamaz");
+  at(1, "hit", 90, GY); CHECK(w.map[GY*WW+90] == last(1, "welcome")["map"].a[GY*WW+90].i()); at(1, "hit", SPAWN, GY); CHECK(last(1, "msg")["s"].s == "Bedrock cannot be broken");
   // placing, out of reach, on a player
   inv[1] = 3; at(1, "use", 52, GY, 1); CHECK(w.map[key] == 1 && inv[1] == 2); at(1, "use", 52, GY, 1); CHECK(inv[1] == 2); at(1, "use", SPAWN, GY-2, 1); CHECK(inv[1] == 2 || w.map[(GY-2)*WW+SPAWN] == 1); at(1, "use", 52, GY-1, 999); at(1, "use", 52, GY-1, -5);
   // seeds, splicing, harvest
   inv[SEED+1] = 1; inv[SEED+2] = 2; at(1, "use", 52, GY-1, SEED+1); at(1, "use", 52, GY-1, SEED+2); CHECK(w.trees.at(key-WW).k == 5 && w.trees.at(key-WW).mixed); at(1, "use", 52, GY-1, SEED+2); CHECK(inv[SEED+2] == 1);
-  at(1, "hit", 52, GY); CHECK(last(1, "msg")["s"].s.find("ağacı") != std::string::npos); now += 36000; const size_t d0 = w.drops.size(); at(1, "hit", 52, GY-1); CHECK(!w.trees.count(key-WW) && w.drops.size() == d0+1);
+  at(1, "hit", 52, GY); CHECK(last(1, "msg")["s"].s.find("tree") != std::string::npos); now += 36000; const size_t d0 = w.drops.size(); at(1, "hit", 52, GY-1); CHECK(!w.trees.count(key-WW) && w.drops.size() == d0+1);
   say(1, J::obj({{"t","p"}, {"s",J::list({52*T+16, GY*T, 0, 0, 1, 1, "", 0, 1})}})); now += 400; w.tick(); CHECK(inv[5] == 5); CHECK(last(2, "ps")["l"].a.size() == 1);
   // shop, gear, trash
   say(1, J::obj({{"t","buy"}, {"id","pickaxe"}})); CHECK(!inv.count(PICKAXE)); a.prof->gems = 100200; say(1, J::obj({{"t","buy"}, {"id","pickaxe"}})); say(1, J::obj({{"t","buy"}, {"id","pickaxe"}})); CHECK(a.prof->gems == 200 && a.prof->worn["hand"] == PICKAXE);
   a.prof->gems = 50200; say(1, J::obj({{"t","buy"}, {"id","wings"}})); CHECK(a.prof->gems == 200 && inv[WINGS] == 1); a.prof->gems = 195;
   w.map[key] = 1; at(1, "hit", 52, GY); at(1, "hit", 52, GY); CHECK(!w.map[key]); say(1, J::obj({{"t","wear"}, {"item",PICKAXE}})); CHECK(!a.prof->worn.count("hand")); say(1, J::obj({{"t","trash"}, {"item",PICKAXE}, {"n",1}})); CHECK(!inv.count(PICKAXE)); say(1, J::obj({{"t","toss"}, {"item",5}, {"n",-3}})); CHECK(inv[5] == 5);
   // locks
-  inv[LOCK] = 2; at(1, "use", 53, GY-1, LOCK); CHECK(w.ownerName == "Guest" && inv[LOCK] == 1); auto before = w.map; for (int n = 0; n < 8; n++) at(2, "hit", 51, GY); CHECK(w.map == before && last(2, "msg")["s"].s.find("kilitli") != std::string::npos);
+  inv[LOCK] = 2; at(1, "use", 53, GY-1, LOCK); CHECK(w.ownerName == "Guest" && inv[LOCK] == 1); auto before = w.map; for (int n = 0; n < 8; n++) at(2, "hit", 51, GY); CHECK(w.map == before && last(2, "msg")["s"].s.find("locked") != std::string::npos);
   for (auto& s : sent) if (s.first == 2) CHECK(s.second.str().find(a.token) == std::string::npos);
   // atm pack: 1000 gems -> 5 ATMs, each gives 560 gems every 24h
   const int akey = (GY-1)*WW+51;
@@ -64,7 +64,7 @@ int main() {
   Player& b = w.players.at(2); auto& bin = b.prof->inv; bin[1] = 5; auto acc = [&](int id, const char* k, int v) { say(id, J::obj({{"t","access"}, {k,v}})); };
   acc(2, "id", 2); acc(2, "id", 1); CHECK(w.access.empty()); acc(1, "id", 1); acc(1, "id", 77); CHECK(w.access.empty()); acc(1, "id", 2); acc(1, "id", 2); CHECK(w.access.size() == 1 && last(2, "owner")["can"].yes() && !last(2, "owner")["mine"].yes() && !last(2, "owner")["list"]);
   CHECK(last(1, "owner")["list"].a.size() == 1 && last(1, "owner")["list"].a[0]["id"].i() == 2); at(2, "use", 50, GY-3, 1); CHECK(w.map[(GY-3)*WW+50] == 1 && bin[1] == 4);
-  for (int n = 0; n < 12; n++) at(2, "hit", 53, GY-1); CHECK(w.map[(GY-1)*WW+53] == LOCK && last(2, "msg")["s"].s.find("sahibi") != std::string::npos);
+  for (int n = 0; n < 12; n++) at(2, "hit", 53, GY-1); CHECK(w.map[(GY-1)*WW+53] == LOCK && last(2, "msg")["s"].s.find("owner") != std::string::npos);
   { J sv; CHECK(J::parse(h.save().str(), sv)); Hub h3(env(), sv); auto& w3 = *h3.worlds["KALE"]; CHECK(w3.access.size() == 1 && w3.access[0].token == b.token); }
   for (auto& s : sent) CHECK(s.second["t"].s == "hello" || s.second["t"].s == "welcome" || (s.second.str().find(a.token) == std::string::npos && s.second.str().find(b.token) == std::string::npos));
   acc(1, "n", w.access[0].n); CHECK(w.access.empty() && !last(2, "owner")["can"].yes()); at(2, "use", 50, GY-4, 1); CHECK(!w.map[(GY-4)*WW+50]);
@@ -88,7 +88,7 @@ int main() {
   pass(2, GY-6); CHECK(!h.worlds.count("BOS2")); gate(1, GY-6, "ust", "BOS2:KAP", true); hi(3); enter(3, "KALE"); here(3, 48, GY-6); pass(3, GY-6); CHECK(last(3, "welcome")["world"].s == "BOS2" && !last(3, "welcome")["at"]); say(3, J::obj({{"t","exit"}}));
   // music box, wheel, platform, wall paper
   here(1, 50, GY-4); at(1, "use", 49, GY-5, MUSICBOX); at(1, "use", 50, GY-6, ROULETTE); say(1, J::obj({{"t","tune"}, {"i",49}, {"j",GY-5}, {"n",3}})); say(2, J::obj({{"t","tune"}, {"i",49}, {"j",GY-5}, {"n",1}})); say(1, J::obj({{"t","tune"}, {"i",49}, {"j",GY-5}, {"n",99}})); CHECK(w.tunes[(GY-5)*WW+49].n == 3 && last(2, "tune")["n"].i() == 3);
-  here(2, 50, GY-4); at(2, "hit", 50, GY-6); CHECK(last(1, "spin") && !last(1, "spun")); q = .5; now += SPIN_MS; h.tick(); q = .99; CHECK(last(1, "spun")["n"].i() == 18 && last(1, "spun")["s"].s.find("kırmızı") != std::string::npos && w.map[(GY-6)*WW+50] == ROULETTE);
+  here(2, 50, GY-4); at(2, "hit", 50, GY-6); CHECK(last(1, "spin") && !last(1, "spun")); q = .5; now += SPIN_MS; h.tick(); q = .99; CHECK(last(1, "spun")["n"].i() == 18 && last(1, "spun")["s"].s.find("red") != std::string::npos && w.map[(GY-6)*WW+50] == ROULETTE);
   at(1, "use", 51, GY-3, PLATFORM); CHECK(w.map[(GY-3)*WW+51] == PLATFORM); here(1, 50, GY-4); say(1, J::obj({{"t","toss"}, {"item",PLATFORM}, {"n",1}})); CHECK(int(w.drops.rbegin()->second.y) == (GY-3)*T-7); at(1, "use", 52, GY-5, VELVET); CHECK(w.bg[(GY-5)*WW+52] == VELVET); for (int n = 0; n < 3; n++) at(1, "hit", 52, GY-5); CHECK(!w.bg[(GY-5)*WW+52] && w.drops.rbegin()->second.item == VELVET);
   { J sv; CHECK(J::parse(h.save().str(), sv)); Hub h4(env(), sv); auto& w4 = *h4.worlds["KALE"]; CHECK(w4.gates[g1].to == "UST" && w4.gates[g2].open && w4.tunes.size() == 1 && w4.map == w.map); }
   for (int n = 0; n < 4; n++) at(1, "hit", 49, GY-5); CHECK(w.tunes.empty());

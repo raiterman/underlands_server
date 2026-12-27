@@ -14,47 +14,47 @@ namespace sim {
 constexpr int T = 32, WW = 100, WH = 40, GY = 18, SPAWN = 50, DOOR = 13, BEDROCK = 4, LAVA = 18, LOCK = 20, ATM = 21, XMAS_BLOCK = 22, EMERALD_BLK = 23, SAPPHIRE_BLK = 24, NEON_BLK = 25, ROYAL_BLK = 26, CANDY_BLK = 27, SUGARCANE = 28, CHANDELIER = 29, PLATFORM = 30, GOLD_PLATFORM = 31, BANK_PLATFORM = 32, VELVET = 33, VAULT = 34, ENTRANCE = 35, ROULETTE = 36, MUSICBOX = 37, GLASS = 14, LAMP = 16, CAVE = 17, SEED = 100, GEAR = 200, MAX = 200, GEM = -1;
 constexpr int PICKAXE = 201, CROWN = 202, WINGS = 203, XMAS_PICKAXE = 210, GOLD_ARMOR = 215, DIAMOND_SWORD = 218, GOLD_WINGS = 219, DEVIL_WINGS = 220, DOG = 221, CAT = 222, DRAGON = 223, PENGUIN = 224, SLIME = 225, NEVER = 1<<30, ATM_GEMS = 560;
 constexpr double ATM_CD = 86400000.0, SPIN_MS = 3200;
-inline const char* const TUNES[] = {"Sabah Yürüyüşü","Kristal Mağara","Casino Gecesi","Orman Dansı","Ay Işığı","Korsan Şarkısı"};
+inline const char* const TUNES[] = {"Morning Walk","Crystal Cave","Casino Night","Forest Dance","Moonlight","Pirate Song"};
 constexpr int NTUNES = 6;
 inline bool redPocket(int n) { static const std::set<int> R{1,3,5,7,9,12,14,16,18,19,21,23,25,27,30,32,34,36}; return R.count(n); }
 
 // hp = punches, grow = seconds, gem = most gems one break can give, c = [main, dark, light]
 struct Item { int id; const char* name; const char* img; int hp, grow, gem; unsigned c[3]; const char* info = ""; bool bg = false, lock = false; const char* wear = nullptr; int rare = 0; };
 inline const Item ITEMS[] = {
-  {1,"Toprak","dirt",3,15,6,{0xad6020,0x8c401c,0xc88830}}, {2,"Taş","stone",5,25,10,{0x747c87,0x5c646f,0xa4acb4}}, {3,"Ahşap","wood",4,60,18,{0xbd8240,0x5a3413,0xdba45c}},
-  {4,"Ana kaya","bedrock",NEVER,0,0,{}}, {5,"Kum","sand",2,35,10,{0xe2be6c,0xb08440,0xf6dc94}}, {6,"Tuğla","brick",5,75,24,{0xb8463a,0x8a2c24,0xcdb8a4}},
-  {7,"Kütük","log",4,45,14,{0x6f4524,0x472a14,0x8e5c32}}, {8,"Yaprak","leaves",2,50,12,{0x2c8a1c,0x0c4a12,0x7fdc34}}, {9,"Buz","ice",3,120,35,{0xa0dcf4,0x5aa4cc,0xeafcff}},
-  {10,"Kar","snow",2,90,25,{0xeaf0fa,0xa0b4d0,0xffffff}}, {11,"Altın cevheri","gold",6,240,80,{0xf4c020,0xb0740c,0xfff08c}}, {12,"Yakut cevheri","ruby",7,420,160,{0xe02c4c,0x8c1030,0xff9cac}},
-  {13,"Kapı","door",NEVER,0,0,{}}, {14,"Cam","glass",2,150,40,{0xa8dcec,0x5c9cb4,0xf0fcff}}, {15,"Mermer","marble",5,180,50,{0xe4e0dc,0xa49c9c,0xffffff}},
-  {16,"Fener","lantern",3,300,110,{0xffc040,0x5a3413,0xfff4b0}}, {17,"Mağara Duvarı","cave",3,30,5,{0x4a2a1c,0x2c1810,0x6a4030},"Boşlukların arkasını kaplayan duvar.",true}, {18,"Lav","lava",4,100,30,{0xf06414,0xa01c08,0xffd040}},
-  {20,"Dünya Kilidi","lock",6,0,0,{0xf4c020,0xb0740c,0xfff29c},"Bir dünyaya koyunca orası senin olur. Senden başkası blok kıramaz ve koyamaz.",false,true},
-  {21,"ATM","atm",6,0,0,{0x2a66b0,0x163868,0x78c8ff},"24 saatte bir 560 gem verir. Hazır olduğunda vurarak topla."},
-  {22,"Yılbaşı Elması","xmas_gem",4,0,0,{0xe02840,0x801020,0xffe880},"Kırınca %3 ihtimalle 50.000 gem verir! Blok geri düşmez."},
-  {23,"Zümrüt Blok","emerald_blk",5,0,0,{0x1aa858,0x0a3820,0x56f098},"Zümrüt paketinden çıkan değerli dekor bloğu."},
-  {24,"Safir Blok","sapphire_blk",5,0,0,{0x1c58c8,0x0a1c48,0x58a8ff},"Safir paketinden çıkan derin mavi blok."},
-  {25,"Neon Blok","neon_blk",3,0,0,{0x20f8ff,0x181432,0xff28c8},"Karanlıkta parlayan neon blok."},
-  {26,"Altın Çerçeve","royal_blk",4,0,0,{0xffd84a,0x5c1028,0xffe880},"Kraliyet paketinden çıkan altın süslemeli blok."},
-  {27,"Şeker Blok","candy_blk",3,0,0,{0xe0283c,0x601018,0xfff8f8},"Tatlı çizgili şeker bloğu."},
-  {28,"Sugarcane","sugarcane",3,25,65,{0x58c838,0x2c781c,0xa8f470},"Hızlı büyür, çok bol gem düşürür!"},
-  {29,"Chandelier","chandelier",5,60,220,{0xffd84a,0x8a580c,0xfff8b0},"Efsane farm bloğu! Çok yüksek gem düşürür ve ışık saçar."},
-  {30,"Ahşap Platform","platform",2,0,0,{0xbd8240,0x5a3413,0xdba45c},"Alttan içinden zıplarsın, üstünde durursun. Aşağı tuşuyla inersin."}, {31,"Altın Platform","gold_platform",3,0,0,{0xf4c020,0xb0740c,0xfff29c},"Avizelere yakışan yaldızlı platform. Alttan içinden zıplanır."}, {32,"Banka Platformu","bank_platform",3,0,0,{0x4c78b0,0x203c68,0x9cd0f4},"ATM köşeleri için çelik platform. Alttan içinden zıplanır."},
-  {33,"Kadife Duvar","velvet",3,0,0,{0xa82040,0x64102c,0xf4c020},"Avizelerin arkası için altın desenli kırmızı duvar kaplaması.",true}, {34,"Kasa Duvarı","vault",3,0,0,{0x40587c,0x24344c,0x88a8cc},"ATM'lerin arkası için çelik kasa duvarı.",true},
-  {35,"Geçiş Kapısı","entrance",4,0,0,{0x3c84d8,0x1c4080,0xa8dcff},"Her yere konur. İngiliz anahtarıyla dokunup adını ve nereye açılacağını yaz, önünde yukarı tuşuna basınca geçersin."}, {36,"Rulet Çarkı","roulette",6,0,0,{0xc02838,0x143c28,0xf4c020},"Vurunca döner ve 0 ile 36 arasında bir sayıda durur. Sonucu herkes görür."}, {37,"Müzik Kutusu","musicbox",4,0,0,{0x9c5c2c,0x50280c,0xf4c020},"İngiliz anahtarıyla dokunup şarkı seç, yakındaki herkes duyar."},
-  {201,"Altın Kazma",0,0,0,0,{},"Blokları iki kat hızlı kırar ve vurdukça yıldız saçar.",false,false,"hand",80}, {202,"Kral Tacı",0,0,0,0,{},"Başında parlayan altın taç.",false,false,"head",120},
-  {203,"Melek Kanadı",0,0,0,0,{},"Havadayken bir kez daha zıplatır.",false,false,"back",200}, {204,"Kırmızı Şapka",0,0,0,0,{},"Siperlikli kırmızı şapka.",false,false,"head",15},
-  {205,"Güneş Gözlüğü",0,0,0,0,{},"Kapkara camlı havalı gözlük.",false,false,"face",30}, {206,"Kırmızı Tişört",0,0,0,0,{},"Kısa kollu kırmızı tişört.",false,false,"shirt",12},
-  {207,"Mavi Tişört",0,0,0,0,{},"Kısa kollu mavi tişört.",false,false,"shirt",12}, {208,"Kot Pantolon",0,0,0,0,{},"Sağlam mavi kot.",false,false,"pants",14}, {209,"Deri Bot",0,0,0,0,{},"Koyu kahverengi bot.",false,false,"feet",16},
-  {210,"Yılbaşı Kazması",0,0,0,0,{},"Çok nadir yılbaşı kazması! Blokları 3 kat hızlı kırar ve yıldız saçar.",false,false,"hand",500},
-  {211,"Korsan Şapkası",0,0,0,0,{},"Altın işlemeli siyah korsan şapkası.",false,false,"head",90},
-  {212,"Siber Vizör",0,0,0,0,{},"Parlayan neon siber gözlük.",false,false,"face",180},
-  {213,"Zümrüt Pelerin",0,0,0,0,{},"Zümrüt yeşili asil pelerin.",false,false,"back",350},
-  {214,"Mor Kapüşonlu",0,0,0,0,{},"Rahat mor kapüşonlu.",false,false,"shirt",45},
-  {215,"Altın Zırh",0,0,0,0,{},"Parlayan saf altın göğüs zırhı.",false,false,"shirt",260},
-  {216,"Altın Pantolon",0,0,0,0,{},"Altın kaplamalı sağlam pantolon.",false,false,"pants",240},
-  {217,"Alev Botu",0,0,0,0,{},"Ateş gibi parlayan botlar.",false,false,"feet",300},
-  {218,"Elmas Kılıç",0,0,0,0,{},"Efsanevi elmas kılıç! Blokları 4 kat hızlı kırar ve yıldız saçar.",false,false,"hand",600},
-  {219,"Altın Melek Kanadı",0,0,0,0,{},"Som altın tüylü melek kanadı. Havadayken bir kez daha zıplatır.",false,false,"back",420}, {220,"Şeytan Kanadı",0,0,0,0,{},"Kızıl zarlı şeytan kanadı. Havadayken bir kez daha zıplatır.",false,false,"back",400},
-  {221,"Köpek Tasması",0,0,0,0,{},"Tasmanın ucunda peşinden koşan sadık bir köpek var.",false,false,"pet",90}, {222,"Kedi Tasması",0,0,0,0,{},"Tasmanın ucunda canı isterse gelen bir kedi var.",false,false,"pet",95}, {223,"Yavru Ejderha Tasması",0,0,0,0,{},"Tasmanın ucunda yanında uçan yavru bir ejderha var.",false,false,"pet",380}, {224,"Penguen Tasması",0,0,0,0,{},"Tasmanın ucunda paytak paytak yürüyen bir penguen var.",false,false,"pet",150}, {225,"Balçık Tasması",0,0,0,0,{},"Tasmanın ucunda zıp zıp zıplayan bir balçık var.",false,false,"pet",120},
+  {1,"Dirt","dirt",3,15,6,{0xad6020,0x8c401c,0xc88830}}, {2,"Rock","stone",5,25,10,{0x747c87,0x5c646f,0xa4acb4}}, {3,"Wood","wood",4,60,18,{0xbd8240,0x5a3413,0xdba45c}},
+  {4,"Bedrock","bedrock",NEVER,0,0,{}}, {5,"Sand","sand",2,35,10,{0xe2be6c,0xb08440,0xf6dc94}}, {6,"Brick","brick",5,75,24,{0xb8463a,0x8a2c24,0xcdb8a4}},
+  {7,"Log","log",4,45,14,{0x6f4524,0x472a14,0x8e5c32}}, {8,"Leaf","leaves",2,50,12,{0x2c8a1c,0x0c4a12,0x7fdc34}}, {9,"Ice","ice",3,120,35,{0xa0dcf4,0x5aa4cc,0xeafcff}},
+  {10,"Snow","snow",2,90,25,{0xeaf0fa,0xa0b4d0,0xffffff}}, {11,"Gold Ore","gold",6,240,80,{0xf4c020,0xb0740c,0xfff08c}}, {12,"Ruby Ore","ruby",7,420,160,{0xe02c4c,0x8c1030,0xff9cac}},
+  {13,"Door","door",NEVER,0,0,{}}, {14,"Glass","glass",2,150,40,{0xa8dcec,0x5c9cb4,0xf0fcff}}, {15,"Marble","marble",5,180,50,{0xe4e0dc,0xa49c9c,0xffffff}},
+  {16,"Lantern","lantern",3,300,110,{0xffc040,0x5a3413,0xfff4b0}}, {17,"Cave Wall","cave",3,30,5,{0x4a2a1c,0x2c1810,0x6a4030},"A wall that fills the space behind blocks.",true}, {18,"Lava","lava",4,100,30,{0xf06414,0xa01c08,0xffd040}},
+  {20,"World Lock","lock",6,0,0,{0xf4c020,0xb0740c,0xfff29c},"Place it in a world to make it yours. Nobody else can build or break there.",false,true},
+  {21,"ATM","atm",6,0,0,{0x2a66b0,0x163868,0x78c8ff},"Pays 560 gems every 24 hours. Punch it when it is ready."},
+  {22,"Holiday Gem","xmas_gem",4,0,0,{0xe02840,0x801020,0xffe880},"3% chance of 50,000 gems when broken! The block does not drop back."},
+  {23,"Emerald Block","emerald_blk",5,0,0,{0x1aa858,0x0a3820,0x56f098},"A precious decorative block from the Emerald Pack."},
+  {24,"Sapphire Block","sapphire_blk",5,0,0,{0x1c58c8,0x0a1c48,0x58a8ff},"A deep blue block from the Sapphire Pack."},
+  {25,"Neon Block","neon_blk",3,0,0,{0x20f8ff,0x181432,0xff28c8},"A neon block that glows in the dark."},
+  {26,"Golden Frame","royal_blk",4,0,0,{0xffd84a,0x5c1028,0xffe880},"A gold-trimmed block from the Royal Pack."},
+  {27,"Candy Block","candy_blk",3,0,0,{0xe0283c,0x601018,0xfff8f8},"A sweet striped candy block."},
+  {28,"Sugarcane","sugarcane",3,25,65,{0x58c838,0x2c781c,0xa8f470},"Grows fast and drops plenty of gems!"},
+  {29,"Chandelier","chandelier",5,60,220,{0xffd84a,0x8a580c,0xfff8b0},"The legendary farmable! Drops loads of gems and gives off light."},
+  {30,"Wooden Platform","platform",2,0,0,{0xbd8240,0x5a3413,0xdba45c},"Jump up through it and stand on top. Press down to drop through."}, {31,"Golden Platform","gold_platform",3,0,0,{0xf4c020,0xb0740c,0xfff29c},"A gilded platform that suits chandeliers. Jump up through it."}, {32,"Bank Platform","bank_platform",3,0,0,{0x4c78b0,0x203c68,0x9cd0f4},"A steel platform for ATM corners. Jump up through it."},
+  {33,"Velvet Wall","velvet",3,0,0,{0xa82040,0x64102c,0xf4c020},"Red wallpaper with a gold pattern, made to go behind chandeliers.",true}, {34,"Vault Wall","vault",3,0,0,{0x40587c,0x24344c,0x88a8cc},"A steel vault wall, made to go behind ATMs.",true},
+  {35,"Entrance Door","entrance",4,0,0,{0x3c84d8,0x1c4080,0xa8dcff},"Place it anywhere. Use the wrench to set its ID and destination, then press up in front of it to go through."}, {36,"Roulette Wheel","roulette",6,0,0,{0xc02838,0x143c28,0xf4c020},"Punch it to spin. It stops on a number from 0 to 36 and everyone sees the result."}, {37,"Music Box","musicbox",4,0,0,{0x9c5c2c,0x50280c,0xf4c020},"Use the wrench to pick a song. Everyone nearby will hear it."},
+  {201,"Golden Pickaxe",0,0,0,0,{},"Breaks blocks twice as fast and throws stars with every hit.",false,false,"hand",80}, {202,"King's Crown",0,0,0,0,{},"A golden crown that shines on your head.",false,false,"head",120},
+  {203,"Angel Wings",0,0,0,0,{},"Lets you jump once more in mid-air.",false,false,"back",200}, {204,"Red Cap",0,0,0,0,{},"A red cap with a visor.",false,false,"head",15},
+  {205,"Sunglasses",0,0,0,0,{},"Cool shades with pitch-black lenses.",false,false,"face",30}, {206,"Red T-Shirt",0,0,0,0,{},"A short-sleeved red t-shirt.",false,false,"shirt",12},
+  {207,"Blue T-Shirt",0,0,0,0,{},"A short-sleeved blue t-shirt.",false,false,"shirt",12}, {208,"Jeans",0,0,0,0,{},"Sturdy blue denim.",false,false,"pants",14}, {209,"Leather Boots",0,0,0,0,{},"Dark brown boots.",false,false,"feet",16},
+  {210,"Holiday Pickaxe",0,0,0,0,{},"A very rare holiday pickaxe! Breaks blocks 3 times faster and throws stars.",false,false,"hand",500},
+  {211,"Pirate Hat",0,0,0,0,{},"A black pirate hat with gold trim.",false,false,"head",90},
+  {212,"Cyber Visor",0,0,0,0,{},"Glowing neon cyber glasses.",false,false,"face",180},
+  {213,"Emerald Cape",0,0,0,0,{},"A noble emerald green cape.",false,false,"back",350},
+  {214,"Purple Hoodie",0,0,0,0,{},"A comfy purple hoodie.",false,false,"shirt",45},
+  {215,"Golden Armor",0,0,0,0,{},"A shining breastplate of pure gold.",false,false,"shirt",260},
+  {216,"Golden Pants",0,0,0,0,{},"Sturdy gold-plated pants.",false,false,"pants",240},
+  {217,"Flame Boots",0,0,0,0,{},"Boots that glow like fire.",false,false,"feet",300},
+  {218,"Diamond Sword",0,0,0,0,{},"The legendary diamond sword! Breaks blocks 4 times faster and throws stars.",false,false,"hand",600},
+  {219,"Golden Angel Wings",0,0,0,0,{},"Angel wings with solid gold feathers. Lets you jump once more in mid-air.",false,false,"back",420}, {220,"Devil Wings",0,0,0,0,{},"Crimson devil wings. Lets you jump once more in mid-air.",false,false,"back",400},
+  {221,"Dog Leash",0,0,0,0,{},"A loyal dog runs along at the end of this leash.",false,false,"pet",90}, {222,"Cat Leash",0,0,0,0,{},"A cat follows at the end of this leash, when it feels like it.",false,false,"pet",95}, {223,"Baby Dragon Leash",0,0,0,0,{},"A baby dragon flies beside you on this leash.",false,false,"pet",380}, {224,"Penguin Leash",0,0,0,0,{},"A penguin waddles along at the end of this leash.",false,false,"pet",150}, {225,"Slime Leash",0,0,0,0,{},"A slime bounces along at the end of this leash.",false,false,"pet",120},
 };
 inline const Item* item(int k) { static const auto tab = [] { std::vector<const Item*> v(GEAR+32); for (auto& i : ITEMS) v[i.id] = &i; return v; }(); return k > 0 && k < int(tab.size()) ? tab[k] : nullptr; }
 inline const int RECIPES[][3] = {{1,2,5},{1,5,7},{1,7,8},{2,7,3},{2,5,6},{5,8,10},{2,10,9},{5,6,11},{9,11,12},{5,9,14},{2,9,15},{11,14,16},{5,18,14}};
@@ -91,8 +91,8 @@ inline J catalogJ() {
   }
   for (auto& O : SHOP) {
     const Item* I = O.item ? item(O.item) : nullptr;
-    const char* title = O.item == ATM ? "ATM Paketi" : O.item == XMAS_BLOCK ? "Yılbaşı Paketi" : O.item == SUGARCANE ? "Sugarcane Paketi" : O.item == CHANDELIER ? "Chandelier Paketi" : O.item == EMERALD_BLK ? "Zümrüt Paketi" : O.item == SAPPHIRE_BLK ? "Safir Paketi" : O.item == NEON_BLK ? "Neon Paketi" : O.item == ROYAL_BLK ? "Kraliyet Paketi" : O.item == CANDY_BLK ? "Şeker Paketi" : I ? I->name : "Tohum Paketi";
-    const char* info = O.seeds ? "İçinden rastgele 5 tohum çıkar: toprak, taş, kum, kütük veya yaprak." : O.item == XMAS_BLOCK ? "50 Yılbaşı Elması çıkar (%3 Yılbaşı Kazması). Blok kırınca %3 ihtimalle 50.000 gem!" : O.item == ROYAL_BLK ? "25 adet Altın Çerçeve çıkar. %5 ihtimalle Altın Zırh düşer!" : (I && I->info && *I->info) ? I->info : "Yerleştirmeye hazır blok.";
+    const char* title = O.item == ATM ? "ATM Pack" : O.item == XMAS_BLOCK ? "Holiday Pack" : O.item == SUGARCANE ? "Sugarcane Pack" : O.item == CHANDELIER ? "Chandelier Pack" : O.item == EMERALD_BLK ? "Emerald Pack" : O.item == SAPPHIRE_BLK ? "Sapphire Pack" : O.item == NEON_BLK ? "Neon Pack" : O.item == ROYAL_BLK ? "Royal Pack" : O.item == CANDY_BLK ? "Candy Pack" : I ? I->name : "Seed Pack";
+    const char* info = O.seeds ? "Contains 5 random seeds: dirt, rock, sand, log or leaf." : O.item == XMAS_BLOCK ? "Contains 50 Holiday Gems (3% chance of a Holiday Pickaxe). Each block has a 3% chance of 50,000 gems!" : O.item == ROYAL_BLK ? "Contains 25 Golden Frames. 5% chance of Golden Armor!" : (I && I->info && *I->info) ? I->info : "A block, ready to place.";
     bool gold = O.item == PICKAXE || O.item == XMAS_BLOCK || O.item == DIAMOND_SWORD || O.item == ROYAL_BLK || O.item == CHANDELIER || O.item == GOLD_WINGS;
     sh.push(J::obj({{"id",O.id}, {"cat",O.cat}, {"price",O.price}, {"item",O.item}, {"count",O.count}, {"seeds",O.seeds},
       {"rareItem",O.rareItem}, {"rareChance",O.rareChance}, {"title",title}, {"info",info}, {"gold",gold}}));
@@ -171,7 +171,7 @@ class World {
     for (auto& f : access) if (f.token == token) f.name = nm;
     if (!ownerToken.empty()) { if (ownerToken == token) ownerName = nm; tellFriends(); }
   }
-  void leave(int id) { auto it = players.find(id); if (it == players.end()) return; endTrade(id, it->second.name+" ayrıldı, takas iptal"); asks.erase(id); std::erase_if(asks, [id](auto& a) { return a.second.to == id; }); auto& p = it->second; if (!p.prof->gems && p.prof->inv.empty()) profiles.erase(p.token); players.erase(it); cast(J::obj({{"t","leave"}, {"id",id}})); tellFriends(); }
+  void leave(int id) { auto it = players.find(id); if (it == players.end()) return; endTrade(id, it->second.name+" left, trade cancelled"); asks.erase(id); std::erase_if(asks, [id](auto& a) { return a.second.to == id; }); auto& p = it->second; if (!p.prof->gems && p.prof->inv.empty()) profiles.erase(p.token); players.erase(it); cast(J::obj({{"t","leave"}, {"id",id}})); tellFriends(); }
 
   void handle(int id, const J& m) {
     auto it = players.find(id); if (it == players.end()) return; Player& p = it->second; const std::string& t = m["t"].s; auto& inv = p.prof->inv; const double now = env.now();
@@ -187,16 +187,16 @@ class World {
     } else if (t == "buy") {
       const Offer* o = nullptr; for (auto& q : SHOP) if (m["id"].s == q.id) o = &q; if (!o) return;
       const char* gear = o->item ? item(o->item)->wear : nullptr;
-      if (gear && inv.count(o->item)) return say(p, "Bu eşya zaten sende var");
-      if (o->item && count(p, o->item)+o->count > MAX) return say(p, "Envanterinde yer yok");
-      if (p.prof->gems < o->price) return say(p, std::to_string(o->price-p.prof->gems)+" gem daha lazım");
+      if (gear && inv.count(o->item)) return say(p, "You already own this item");
+      if (o->item && count(p, o->item)+o->count > MAX) return say(p, "Your inventory is full");
+      if (p.prof->gems < o->price) return say(p, std::to_string(o->price-p.prof->gems)+" more gems needed");
       p.prof->gems -= o->price; std::map<int,int> got; auto give = [&](int k, int n) { inv[k] = std::min(MAX, count(p, k)+n); got[k] += n; };
       if (o->item) give(o->item, o->count); else for (int n = 0; n < o->seeds; n++) { static const int L[] = {1,2,5,7,8}; give(SEED+L[pick(5)], 1); }
       if (gear) { p.prof->worn[gear] = o->item; wear(p); }
       if (o->rareItem && !inv.count(o->rareItem) && env.rand() < o->rareChance) {
         give(o->rareItem, 1);
         if (const char* rw = item(o->rareItem)->wear) { p.prof->worn[rw] = o->rareItem; wear(p); }
-        say(p, std::string("ÇOK NADİR! ")+item(o->rareItem)->name+" kazandın!");
+        say(p, std::string("VERY RARE! You got ")+item(o->rareItem)->name+"!");
       }
       bag(p); env.send(id, J::obj({{"t","bought"}, {"got",bagJ(got)}}));
     } else if (t == "wear") {
@@ -204,14 +204,14 @@ class World {
       if (w.count(slot) && w[slot] == k) w.erase(slot); else w[slot] = k; wear(p);
     } else if (t == "trash" || t == "toss") {
       if (!m["item"].isInt() || !m["n"].isInt()) return; int k = m["item"].i(), n = m["n"].i(); if (!isItem(k) || n < 1 || count(p, k) < n) return;
-      if (t == "toss") { bool right = p.s.a[4].yes(); int i = fdiv(p.x)+(right ? 1 : -1), j = fdiv(p.y-15); if (j < 0 || i < 0 || i >= WW || solid(at(i, j))) return say(p, "Önünde yer yok"); drop(i, j, k, n, i*T+16+(right ? 6 : -6)); }
+      if (t == "toss") { bool right = p.s.a[4].yes(); int i = fdiv(p.x)+(right ? 1 : -1), j = fdiv(p.y-15); if (j < 0 || i < 0 || i >= WW || solid(at(i, j))) return say(p, "No room in front of you"); drop(i, j, k, n, i*T+16+(right ? 6 : -6)); }
       take(p, k, n); bag(p);
     } else if (t == "hit" || t == "use") {
       if (!m["i"].isInt() || !m["j"].isInt()) return; int i = m["i"].i(), j = m["j"].i(); if (i<0 || i>=WW || j<0 || j>=WH || now < p.cool) return;
       if (std::hypot(i*T+16-p.x, j*T+16-(p.y-15)) > T*3.4) return;
       p.cool = now+150;
       if (t == "hit" && at(i, j) == ROULETTE) { spin(p, j*WW+i); if (!mayBuild(p.token)) return; }
-      if (!mayBuild(p.token)) { if (now > p.told) { p.told = now+1500; say(p, "Bu dünya kilitli. Sahibi: "+ownerName); } return; }
+      if (!mayBuild(p.token)) { if (now > p.told) { p.told = now+1500; say(p, "This world is locked. Owner: "+ownerName); } return; }
       if (t == "hit") hit(p, i, j); else use(p, i, j, m["item"].isInt() ? m["item"].i() : 0);
     } else if (t == "look" || t == "gate" || t == "tune") fit(p, m);
     else if (t == "access") friends(p, m);
@@ -220,15 +220,15 @@ class World {
   // Walking into a placed door. Returns where to go when that is another world, "WORLD" or "WORLD:id".
   std::string go(int id, const J& m) {
     auto it = players.find(id); if (it == players.end() || !m["i"].isInt() || !m["j"].isInt()) return ""; Player& p = it->second; const int i = m["i"].i(), j = m["j"].i(); if (i < 0 || i >= WW || j < 0 || j >= WH || map[j*WW+i] != ENTRANCE || env.now() < p.cool || std::hypot(i*T+16-p.x, j*T+16-(p.y-15)) > T*1.6) return "";
-    p.cool = env.now()+500; const Gate g = gates[j*WW+i]; if (!g.open && !mayBuild(p.token)) { say(p, "Bu kapı kilitli"); return ""; } if (g.to.empty()) { say(p, "Bu kapı henüz bir yere bağlı değil"); return ""; }
+    p.cool = env.now()+500; const Gate g = gates[j*WW+i]; if (!g.open && !mayBuild(p.token)) { say(p, "This door is locked"); return ""; } if (g.to.empty()) { say(p, "This door does not lead anywhere yet"); return ""; }
     const size_t c = g.to.find(':'); const std::string w = c == std::string::npos ? "" : g.to.substr(0, c), d = c == std::string::npos ? g.to : g.to.substr(c+1);
     if (!w.empty() && w != name) return g.to; const int key = findGate(d, p.token); if (key >= 0 && key != j*WW+i) { p.x = key%WW*T+16; p.y = key/WW*T+T; env.send(id, J::obj({{"t","tp"}, {"x",p.x}, {"y",p.y}})); return ""; }
-    if (w.empty()) say(p, "Bu dünyada \""+d+"\" adlı bir kapı yok"); else if (d.empty()) { p.x = SPAWN*T+16; p.y = GY*T; env.send(id, J::obj({{"t","tp"}, {"x",p.x}, {"y",p.y}})); } else say(p, "Gidilecek kapı bulunamadı"); return ""; }
+    if (w.empty()) say(p, "There is no door with the ID \""+d+"\" in this world"); else if (d.empty()) { p.x = SPAWN*T+16; p.y = GY*T; env.send(id, J::obj({{"t","tp"}, {"x",p.x}, {"y",p.y}})); } else say(p, "The destination door was not found"); return ""; }
   // call about 15 times a second
   void tick() {
     const double now = env.now(); J l = J::arr(); for (auto& [id, p] : players) if (p.moved) { l.push(J::list({id, p.s})); p.moved = false; }
     if (!l.a.empty() && players.size() > 1) cast(J::obj({{"t","ps"}, {"l",l}}));
-    for (auto& [key, q] : spins) if (q.end && q.end <= now) { q.end = 0; q.n = pick(37); auto by = players.find(q.by); const std::string nm = by == players.end() ? "Biri" : by->second.name; cast(J::obj({{"t","spun"}, {"key",key}, {"n",q.n}, {"s",nm+" çarkı çevirdi: "+std::to_string(q.n)+(q.n ? redPocket(q.n) ? " kırmızı" : " siyah" : " yeşil")}})); }
+    for (auto& [key, q] : spins) if (q.end && q.end <= now) { q.end = 0; q.n = pick(37); auto by = players.find(q.by); const std::string nm = by == players.end() ? "Someone" : by->second.name; cast(J::obj({{"t","spun"}, {"key",key}, {"n",q.n}, {"s",nm+" spun the wheel: "+std::to_string(q.n)+(q.n ? redPocket(q.n) ? " red" : " black" : " green")}})); }
     for (auto& [id, p] : players) { bool got = false;
       for (auto it = drops.begin(); it != drops.end();) { Drop& d = it->second;
         if (now-d.born < 350 || std::fabs(d.x-p.x) > 20 || std::fabs(d.y-(p.y-12)) > 24) { ++it; continue; }
@@ -252,11 +252,11 @@ class World {
   void tellOwner() { for (auto& q : players) env.send(q.first, ownerMsg(q.second)); }
   void tellFriends() { if (!ownerToken.empty()) for (auto& q : players) if (q.second.token == ownerToken) env.send(q.first, ownerMsg(q.second)); }
   void friends(Player& p, const J& m) {
-    if (ownerToken.empty() || ownerToken != p.token) return say(p, "Bunu sadece kilidin sahibi yapabilir");
+    if (ownerToken.empty() || ownerToken != p.token) return say(p, "Only the owner of the lock can do that");
     if (m["id"].isInt()) { auto it = players.find(m["id"].i()); if (it == players.end() || it->first == p.id) return; Player& q = it->second;
-      if (mayBuild(q.token)) return say(p, q.name+" zaten kilitte"); if (int(access.size()) >= FRIENDS) return say(p, "Kilide en çok "+std::to_string(FRIENDS)+" kişi eklenir");
-      access.push_back({nextFriend++, q.token, q.name}); say(p, q.name+" kilide eklendi"); say(q, p.name+" seni kilide ekledi, artık blok koyup kırabilirsin");
-    } else if (m["n"].isInt()) { auto f = std::find_if(access.begin(), access.end(), [&](auto& e) { return e.n == m["n"].i(); }); if (f == access.end()) return; const Friend gone = *f; access.erase(f); say(p, gone.name+" kilitten çıkarıldı"); for (auto& [id, q] : players) if (q.token == gone.token) say(q, p.name+" seni kilitten çıkardı");
+      if (mayBuild(q.token)) return say(p, q.name+" is already on the lock"); if (int(access.size()) >= FRIENDS) return say(p, "A lock can hold up to "+std::to_string(FRIENDS)+" people");
+      access.push_back({nextFriend++, q.token, q.name}); say(p, q.name+" was added to the lock"); say(q, p.name+" added you to the lock, you can now build and break here");
+    } else if (m["n"].isInt()) { auto f = std::find_if(access.begin(), access.end(), [&](auto& e) { return e.n == m["n"].i(); }); if (f == access.end()) return; const Friend gone = *f; access.erase(f); say(p, gone.name+" was removed from the lock"); for (auto& [id, q] : players) if (q.token == gone.token) say(q, p.name+" removed you from the lock");
     } else return;
     dirty = touched = true; tellOwner(); }
   Trade* tradeOf(int id) { for (auto& t : trades) if (t.who[0] == id || t.who[1] == id) return &t; return nullptr; }
@@ -265,28 +265,28 @@ class World {
   void trade(Player& p, const J& m) {
     const std::string& a = m["a"].s; const double now = env.now(); Trade* t = tradeOf(p.id);
     if (a == "ask" || a == "no") { if (!m["id"].isInt()) return; auto it = players.find(m["id"].i()); if (it == players.end() || it->first == p.id) return; Player& q = it->second; auto back = asks.find(q.id); const bool asked = back != asks.end() && back->second.to == p.id && now-back->second.at < ASK_MS;
-      if (a == "no") { if (asked) { asks.erase(back); say(q, p.name+" takası kabul etmedi"); } return; }
-      if (t) return say(p, "Zaten takas yapıyorsun"); if (tradeOf(q.id)) return say(p, q.name+" şu an başkasıyla takasta");
+      if (a == "no") { if (asked) { asks.erase(back); say(q, p.name+" declined the trade"); } return; }
+      if (t) return say(p, "You are already trading"); if (tradeOf(q.id)) return say(p, q.name+" is trading with someone else");
       if (asked) { asks.erase(back); asks.erase(p.id); Trade n; n.who[0] = q.id; n.who[1] = p.id; trades.push_back(n); return showTrade(trades.back()); }
-      auto mine = asks.find(p.id); if (mine != asks.end() && now-mine->second.at < 3000) return say(p, "Biraz bekle");
-      asks[p.id] = {q.id, now}; say(p, q.name+" için takas isteği gönderildi"); return env.send(q.id, J::obj({{"t","trade"}, {"s","ask"}, {"id",p.id}, {"name",p.name}})); }
+      auto mine = asks.find(p.id); if (mine != asks.end() && now-mine->second.at < 3000) return say(p, "Wait a moment");
+      asks[p.id] = {q.id, now}; say(p, "Trade request sent to "+q.name); return env.send(q.id, J::obj({{"t","trade"}, {"s","ask"}, {"id",p.id}, {"name",p.name}})); }
     if (!t) return; const int me = t->who[1] == p.id; auto& mine = t->items[me];
-    if (a == "cancel") return endTrade(p.id, p.name+" takası iptal etti");
-    if (a == "offer") { if (!m["n"].isInt()) return; const int n = m["n"].i(); const int k = m["item"].i(); if (!m["item"].isInt() || !isItem(k) || n < 0 || n > count(p, k)) return; auto had = mine.find(k); if (n == (had == mine.end() ? 0 : had->second)) return; if (!n) mine.erase(k); else { if (had == mine.end() && int(mine.size()) >= TRADE_SLOTS) return say(p, "En çok "+std::to_string(TRADE_SLOTS)+" çeşit eşya koyabilirsin"); mine[k] = n; }
+    if (a == "cancel") return endTrade(p.id, p.name+" cancelled the trade");
+    if (a == "offer") { if (!m["n"].isInt()) return; const int n = m["n"].i(); const int k = m["item"].i(); if (!m["item"].isInt() || !isItem(k) || n < 0 || n > count(p, k)) return; auto had = mine.find(k); if (n == (had == mine.end() ? 0 : had->second)) return; if (!n) mine.erase(k); else { if (had == mine.end() && int(mine.size()) >= TRADE_SLOTS) return say(p, "You can offer up to "+std::to_string(TRADE_SLOTS)+" different items"); mine[k] = n; }
       t->stage = 1; t->v++; t->ok[0] = t->ok[1] = false; return showTrade(*t); }
     if (a == "back") { if (t->stage == 1 && !t->ok[me]) return; t->stage = 1; t->v++; t->ok[0] = t->ok[1] = false; return showTrade(*t); }
     if (a != "ok" || m["v"].i() != t->v) return;   // agreed to something that has changed since
     t->ok[me] = true; if (!t->ok[0] || !t->ok[1]) return showTrade(*t);
-    if (t->stage == 1) { if (t->items[0].empty() && t->items[1].empty()) { t->ok[0] = t->ok[1] = false; t->v++; say(p, "Önce ortaya bir şey koyun"); return showTrade(*t); } t->stage = 2; t->v++; t->ok[0] = t->ok[1] = false; return showTrade(*t); }
+    if (t->stage == 1) { if (t->items[0].empty() && t->items[1].empty()) { t->ok[0] = t->ok[1] = false; t->v++; say(p, "Put something up for trade first"); return showTrade(*t); } t->stage = 2; t->v++; t->ok[0] = t->ok[1] = false; return showTrade(*t); }
     swap(*t); }
   // check both sides completely, then move everything at once
   void swap(const Trade& tr) {
     const Trade t = tr; Player* q[2] = {&players.at(t.who[0]), &players.at(t.who[1])};
     for (int s : {0, 1}) { Player &from = *q[s], &to = *q[1-s];
-      for (auto [k, n] : t.items[s]) { if (count(from, k) < n) return endTrade(from.id, from.name+" için "+(isSeed(k) ? item(k-SEED)->name : item(k)->name)+" eksik, takas iptal"); auto back = t.items[1-s].find(k); if (count(to, k)-(back == t.items[1-s].end() ? 0 : back->second)+n > MAX) return endTrade(from.id, to.name+" için envanterde yer yok, takas iptal"); } }
+      for (auto [k, n] : t.items[s]) { if (count(from, k) < n) return endTrade(from.id, from.name+" does not have enough "+(isSeed(k) ? item(k-SEED)->name : item(k)->name)+", trade cancelled"); auto back = t.items[1-s].find(k); if (count(to, k)-(back == t.items[1-s].end() ? 0 : back->second)+n > MAX) return endTrade(from.id, to.name+" has no inventory space, trade cancelled"); } }
     for (int s : {0, 1}) for (auto [k, n] : t.items[s]) take(*q[s], k, n);
     for (int s : {0, 1}) for (auto [k, n] : t.items[s]) q[1-s]->prof->inv[k] += n;
-    dirty = true; for (int s : {0, 1}) bag(*q[s]); endTrade(t.who[0], "Takas tamamlandı!"); }
+    dirty = true; for (int s : {0, 1}) bag(*q[s]); endTrade(t.who[0], "Trade complete!"); }
   static std::string doorId(const std::string& s) { std::string o; for (char c : s) { if (c >= 'a' && c <= 'z') c -= 32; if ((c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')) o += c; } return o.substr(0, 16); }
   static std::string target(const std::string& s) { const size_t c = s.find(':'); if (c == std::string::npos) return doorId(s); const std::string w = doorId(s.substr(0, c)), d = doorId(s.substr(c+1)); return w.empty() ? d : w+":"+d; }
   int findGate(const std::string& id, const std::string& token) const { if (!id.empty()) for (auto& [k, g] : gates) if (g.id == id && (g.open || mayBuild(token))) return k; return -1; }
@@ -298,7 +298,7 @@ class World {
   // settings of doors and music boxes; "look" asks for the current ones
   void fit(Player& p, const J& m) {
     if (!m["i"].isInt() || !m["j"].isInt()) return; const int i = m["i"].i(), j = m["j"].i(); if (i < 0 || i >= WW || j < 0 || j >= WH) return; const int key = j*WW+i, k = map[key]; if (k != ENTRANCE && k != MUSICBOX) return;
-    if (!mayBuild(p.token)) return say(p, "Bunu sadece kilitte olanlar değiştirebilir");
+    if (!mayBuild(p.token)) return say(p, "Only people on the lock can change this");
     if (m["t"].s == "look") { J o = J::obj({{"t","fit"}, {"key",key}, {"k",k}}); if (k == ENTRANCE) { const Gate& g = gates[key]; o.set("label", g.label); o.set("id", g.id); o.set("to", g.to); o.set("open", g.open); } else o.set("n", tunes.count(key) ? tunes[key].n : 0); return env.send(p.id, o); }
     if (m["t"].s == "gate" && k == ENTRANCE) { gates[key] = {clean(m["label"].s, 24), doorId(m["id"].s), target(m["to"].s), m["open"].yes()}; cast(gateMsg(key)); }
     else if (m["t"].s == "tune" && k == MUSICBOX && m["n"].isInt()) { const int n = m["n"].i(); if (n < 0 || n > NTUNES) return; if (n) tunes[key] = {n, env.now()}; else tunes.erase(key); cast(tuneMsg(key)); }
@@ -320,13 +320,13 @@ class World {
   void gems(int i, int j, int max, double chance) { if (env.rand() < chance) drop(i, j, GEM, 1+pick(max)); }
   void hit(Player& p, int i, int j) {
     const int key = j*WW+i; const double now = env.now(); auto tr = trees.find(key); const bool tree = tr != trees.end(), wall = !tree && !map[key]; const int k = tree ? tr->second.k : map[key] ? map[key] : bg[key]; if (!k) return; const Item& I = *item(k);
-    if (!tree && !I.grow && !I.lock && k != ATM && !isDecorBlock(k)) { if (k == BEDROCK) say(p, "Ana kaya kırılamaz"); return; }
-    if (!tree && !wall && trees.count(key-WW)) return say(p, "Önce üstündeki ağacı kaldır");
-    if (!tree && !wall && I.lock && !ownerToken.empty() && ownerToken != p.token) return say(p, "Kilidi sadece sahibi kaldırabilir");
+    if (!tree && !I.grow && !I.lock && k != ATM && !isDecorBlock(k)) { if (k == BEDROCK) say(p, "Bedrock cannot be broken"); return; }
+    if (!tree && !wall && trees.count(key-WW)) return say(p, "Remove the tree on top first");
+    if (!tree && !wall && I.lock && !ownerToken.empty() && ownerToken != p.token) return say(p, "Only the owner can remove the lock");
     if (tree && tr->second.end <= now) { int n = tr->second.n; trees.erase(tr); cast(J::obj({{"t","tree"}, {"key",key}, {"k",0}, {"by",p.id}, {"harvest",k}})); drop(i, j, k, n); if (env.rand() < .3) drop(i, j, SEED+k, 1); gems(i, j, I.gem+5, .9); dirty = true; return; }
     if (!tree && !wall && k == ATM) {
       auto atIt = atms.find(key); if (atIt == atms.end()) atIt = atms.emplace(key, now+ATM_CD).first;
-      if (atIt->second <= now) { atIt->second = now+ATM_CD; dmg.erase(key); dirty = touched = true; cast(atmMsg(key)); drop(i, j, GEM, ATM_GEMS); say(p, "ATM 560 gem verdi!"); return; }
+      if (atIt->second <= now) { atIt->second = now+ATM_CD; dmg.erase(key); dirty = touched = true; cast(atmMsg(key)); drop(i, j, GEM, ATM_GEMS); say(p, "The ATM paid out 560 gems!"); return; }
     }
     auto old = dmg.find(key); auto hand = p.prof->worn.find("hand"); const int power = hand == p.prof->worn.end() ? 1 : hand->second == DIAMOND_SWORD ? 4 : hand->second == XMAS_PICKAXE ? 3 : hand->second == PICKAXE ? 2 : 1; const int n = (old != dmg.end() && now-old->second.at < 4000 ? old->second.n : 0)+power, hp = tree ? 4 : I.hp;
     if (n < hp) { dmg[key] = {n, now}; return cast(J::obj({{"t","dmg"}, {"key",key}, {"n",n}, {"hp",hp}, {"k",k}, {"by",p.id}})); }
@@ -340,7 +340,7 @@ class World {
       if (env.rand() < .03) {
         drop(i, j, GEM, 50000);
         cast(J::obj({{"t","xmas"}, {"key",key}, {"win",true}, {"by",p.id}}));
-        say(p, "YOU WIN! +50.000 gem!");
+        say(p, "YOU WIN! +50,000 gems!");
       } else {
         cast(J::obj({{"t","xmas"}, {"key",key}, {"win",false}, {"by",p.id}}));
         say(p, "No Prize");
@@ -358,14 +358,14 @@ class World {
     if (!isItem(it) || !count(p, it) || it > GEAR) return; const int key = j*WW+i; const double now = env.now(); auto tr = trees.find(key); auto spend = [&] { take(p, it, 1); bag(p); };
     if (it > SEED) { const int k = it-SEED;
       if (tr != trees.end()) { Tree& t = tr->second;
-        if (t.end <= now) return say(p, "Bu ağaç büyümüş, önce topla"); if (t.mixed) return say(p, "Bu ağaç zaten karıştırılmış");
-        const int r = mix(t.k, k); if (!r) return say(p, t.k == k ? "Farklı bir tohumla karıştır" : "Bu iki tohum karışmıyor");
-        t = {r, now+item(r)->grow*1000., t.n, true}; say(p, std::string("Karıştı: ")+item(r)->name+" ağacı!");
-      } else { if (map[key]) return; if (!solid(at(i, j+1))) return say(p, "Tohum bir bloğun üstüne ekilir"); trees[key] = {k, now+item(k)->grow*1000., 2+pick(4), false}; }
+        if (t.end <= now) return say(p, "This tree is fully grown, harvest it first"); if (t.mixed) return say(p, "This tree has already been spliced");
+        const int r = mix(t.k, k); if (!r) return say(p, t.k == k ? "Splice it with a different seed" : "These two seeds do not splice");
+        t = {r, now+item(r)->grow*1000., t.n, true}; say(p, std::string("Spliced: ")+item(r)->name+" Tree!");
+      } else { if (map[key]) return; if (!solid(at(i, j+1))) return say(p, "Seeds are planted on top of a block"); trees[key] = {k, now+item(k)->grow*1000., 2+pick(4), false}; }
       touched = true; cast(treeMsg(key)); return spend(); }
     const Item& I = *item(it); if (map[key] || tr != trees.end() || (I.bg && bg[key])) return;
-    if (I.lock && name == "START") return say(p, "START herkese açık, kilitlenemez. Kendi dünyanı aç!");
-    if (I.lock && !ownerToken.empty()) return say(p, "Bu dünyanın zaten bir kilidi var");
+    if (I.lock && name == "START") return say(p, "START is open to everyone and cannot be locked. Create your own world!");
+    if (I.lock && !ownerToken.empty()) return say(p, "This world already has a lock");
     if (I.bg) { bg[key] = it; touched = true; dmg.erase(key); cast(J::obj({{"t","bg"}, {"key",key}, {"k",it}})); return spend(); }
     if (solid(it)) for (auto& [id, q] : players) if (i*T < q.x+9 && i*T+T > q.x-9 && j*T < q.y-.5 && j*T+T > q.y-29) return;
     map[key] = it; dmg.erase(key); touched = true; cast(J::obj({{"t","tile"}, {"key",key}, {"k",it}})); spend(); if (isPlatform(it)) resettle(i); if (it == ENTRANCE) gates[key] = {};
@@ -414,8 +414,8 @@ class Hub {
   }
  private:
   void enter(int id, std::string n, const std::string& door) { Conn& c = conns.at(id); bool ok = !n.empty() && n.size() <= 16; for (char& q : n) { if (q >= 'a' && q <= 'z') q -= 32; if (!((q >= 'A' && q <= 'Z') || (q >= '0' && q <= '9'))) ok = false; }
-      if (!ok) return env.send(id, J::obj({{"t","msg"}, {"s","Dünya adı harf ve rakamdan oluşmalı"}}));
-      if (!worlds.count(n) && worlds.size() >= 200) return env.send(id, J::obj({{"t","msg"}, {"s","Sunucuda yeni dünya için yer yok"}}));
+      if (!ok) return env.send(id, J::obj({{"t","msg"}, {"s","World names can only use letters and numbers"}}));
+      if (!worlds.count(n) && worlds.size() >= 200) return env.send(id, J::obj({{"t","msg"}, {"s","The server has no room for a new world"}}));
       out(id); auto& w = worlds[n]; if (!w) w = std::make_unique<World>(env, profiles, n); c.world = w.get(); return w->join(id, c.token, c.flag, c.name, door); }
   void out(int id) { auto it = conns.find(id); if (it == conns.end() || !it->second.world) return; World* w = it->second.world; it->second.world = nullptr; w->leave(id); changed |= w->dirty; if (w->players.empty() && !w->touched) worlds.erase(w->name); }
   void lobby(int id) { std::vector<World*> l; for (auto& w : worlds) if (!w.second->players.empty() || w.first == "START") l.push_back(w.second.get()); std::stable_sort(l.begin(), l.end(), [](World* a, World* b) { return a->players.size() > b->players.size(); });

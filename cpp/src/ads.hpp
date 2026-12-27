@@ -22,13 +22,13 @@ struct Config { std::string key, placement, slot, slotId; int gems = 100; bool o
 // head = the consent banner's own tags, if the operator has set one up
 inline std::string page(const Config& c, const std::string& id, const std::string& head) {
   std::string slot; for (char q : J(c.slot).str()) if (q == '<') slot += "\\u003c"; else slot += q;
-  return "<!doctype html><html lang=tr><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'><meta name=referrer content=origin><title>Underlands: Video izle</title>"+head+
+  return "<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'><meta name=referrer content=origin><title>Blocksprout: Watch a video</title>"+head+
   "<script src='https://cdn.ayet.io/offerwall/js/ayetvideosdk.min.js'></script><style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#0c3448;font:18px/1.5 ui-monospace,Menlo,monospace;color:#fff}main{width:min(720px,92vw);text-align:center;background:#246884;border:4px solid #a8e0f4;padding:24px;box-sizing:border-box}h1{color:#ffe45c;font-size:26px;margin:0 0 8px}button{font:inherit;font-weight:700;color:#0c3408;background:#5cc040;border:4px solid #c8ff9c;padding:12px 28px;cursor:pointer}button:disabled{background:#8098a4;border-color:#b8c8d0;color:#203038;cursor:default}#v{margin:16px auto 0}</style>"
-  "<main><h1>Video izle, "+std::to_string(c.gems)+" gem kazan</h1><p id=s role=status>Hazırlanıyor</p><button id=b disabled>Videoyu izle</button><div id=v></div></main><script>\n"
+  "<main><h1>Watch a video, earn "+std::to_string(c.gems)+" gems</h1><p id=s role=status>Getting ready</p><button id=b disabled>Watch video</button><div id=v></div></main><script>\n"
   "const s=document.getElementById('s'),b=document.getElementById('b'),say=t=>{s.textContent=t},again=t=>{say(t);b.disabled=false};\n"
-  "if(!window.AyetVideoSdk)say('Reklam yüklenemedi. Reklam engelleyicin açıksa bu sayfa için kapatıp yenile.');else{const A=AyetVideoSdk;let won=false,ready=false;const fail=()=>say('Reklam ağına ulaşılamadı, sayfayı yenile.');\n"
-  "A.callbackError=()=>again('Şu an gösterilecek video yok, biraz sonra yeniden dene.');A.callbackPlaying=()=>say('Ödül için videoyu sonuna kadar izle.');A.callbackComplete=()=>{if(!won)again('Video bitti, ödül onayı bekleniyor.')};\n"
-  "A.callbackRewarded=()=>{won=true;again('Tebrikler! Gemler bir dakika içinde oyundaki hesabına gelir.')};\n"
-  "A.init("+c.placement+",'"+id+"',null).then(()=>{ready=true;again('Videoyu başlatmak için düğmeye bas.')},fail);setTimeout(()=>{if(!ready)fail()},15000);\n"
-  "b.onclick=()=>{won=false;b.disabled=true;say('Video aranıyor');A.requestAd("+slot+",()=>A.playFullsizeAd(),()=>again('Şu an gösterilecek video yok, biraz sonra yeniden dene.'))}}\n</script></html>"; }
+  "if(!window.AyetVideoSdk)say('The ad could not load. If you use an ad blocker, turn it off for this page and reload.');else{const A=AyetVideoSdk;let won=false,ready=false;const fail=()=>say('Could not reach the ad network, please reload.');\n"
+  "A.callbackError=()=>again('No video is available right now, try again soon.');A.callbackPlaying=()=>say('Watch to the end to get your reward.');A.callbackComplete=()=>{if(!won)again('Video finished, waiting for the reward to be confirmed.')};\n"
+  "A.callbackRewarded=()=>{won=true;again('Well done! Your gems arrive in the game within a minute.')};\n"
+  "A.init("+c.placement+",'"+id+"',null).then(()=>{ready=true;again('Press the button to start the video.')},fail);setTimeout(()=>{if(!ready)fail()},15000);\n"
+  "b.onclick=()=>{won=false;b.disabled=true;say('Looking for a video');A.requestAd("+slot+",()=>A.playFullsizeAd(),()=>again('No video is available right now, try again soon.'))}}\n</script></html>"; }
 }
