@@ -120,6 +120,21 @@ const PETS = {
 };
 for (const [id, [pal, body, a, b]] of Object.entries(PETS)) { const legs = k => { const v = [...body, ...k]; return rows(v, pal); }; NEW[`pet_${id}_0`] = crop(legs(a)); NEW[`pet_${id}_1`] = crop(legs(b)); const p = NEW[`pet_${id}_0`], w = p.w+8, h = p.h+6; NEW['gear_'+id] = img(w, h, (x, y) => { const k = (y-6)*p.w+x; if (y >= 6 && x < p.w && p.d[k*4+3]) return '#'+[0,1,2].map(c => p.d[k*4+c].toString(16).padStart(2, '0')).join(''); const d = Math.hypot(x-w+5, y-4); if (d < 4.4 && d > 2.4) return '#c83040'; return x > p.w-6 && x < w-4 && Math.abs(y-(7+(w-4-x)*.5)) < 1 ? '#e85060' : null; }); }
 
+// ---------- platinum lock, golden love and the furnace ----------
+{ const L = NEW.t_lock, d = new Uint8ClampedArray(L.d), ramp = [[0,'#1c2c44'],[70,'#3c5470'],[120,'#6c8cac'],[165,'#98bcd8'],[190,'#bcdcf0'],[215,'#e0f4ff'],[240,'#ffffff']].map(([v, c]) => [v, hex(c)]);
+  for (let i=0;i<d.length;i+=4) if (d[i+3]) { const v = d[i]*.35+d[i+1]*.5+d[i+2]*.15; let c = ramp[0][1]; for (const [q, k] of ramp) if (v >= q) c = k; d.set(c, i); } NEW.t_platlock = { w:L.w, h:L.h, d };
+  const gem = rows(['..w..','.wcw.','wcccw','.wbw.','..w..'], { w:'#ffffff', c:'#68e8ff', b:'#2c9cd8' }); for (let y=0;y<5;y++) for (let x=0;x<5;x++) if (gem.d[(y*5+x)*4+3]) d.set(gem.d.subarray((y*5+x)*4, (y*5+x)*4+4), ((y+15)*T+x+21)*4); }
+const heart = (x, y, r) => { const u = Math.abs(x)/r, v = -y/r; return u*u+(v-Math.sqrt(u)*.72)**2*1.25 < 1; };
+NEW.t_love = tile('#7c4404', (x, y) => { const n = near(x, y), u = x-15.5, v = y-16; if (n === 1) return y === 1 || x === 1 ? '#fff8c0' : '#c07c10'; if (n === 2) return y === 2 || x === 2 ? '#ffe068' : '#e09c18';
+  if (heart(u, v, 9.6)) { if (!heart(u, v, 8)) return '#8c1440'; return Math.hypot(u+4, v+4.4) < 1.9 ? '#ffffff' : u+v < -3 ? '#ff8cb4' : u+v < 6 ? '#f84c80' : '#d02860'; } if (heart(u, v, 11)) return '#fff0a0';
+  return (x+y)%7 === 0 ? '#ffe880' : x+y < 28 ? '#ffd040' : '#f4b424'; });
+NEW.t_love_crystal = img(T, T, (x, y) => { const u = x-15.5, v = y-16; const star = (a, b) => (x === a && Math.abs(y-b) < 3) || (y === b && Math.abs(x-a) < 3); if (star(27, 4) || star(4, 25)) return '#ffffff'; if (!heart(u, v, 13.4)) return null; if (!heart(u, v, 12)) return '#7c4404';
+  const f = v < -3 ? (u < 0 ? (u+v < -9 ? '#fffbd8' : '#ffe878') : u > 7 ? '#f0b020' : '#ffd848') : u < 0 ? (u*1.1+v > 4 ? '#e89c14' : '#ffc830') : (u*-1.1+v > 1 ? '#c8780c' : '#d88c10'); return Math.abs(v+3) < .6 || Math.abs(u) < .6 && v > -8 ? '#fff4a8' : heart(u, v, 10.8) ? f : '#ffb820'; });
+const oven = lit => tile('#20262e', (x, y) => { const n = near(x, y), u = Math.abs(x-15.5), mouth = u < 9.5 && y > 13 && y < 27 && !(y < 16 && u > 9.5-(16-y));
+  if (mouth) { if (lit) return u > 8.4 || y < 15 || y > 25 ? '#ffb030' : (y-14)%4 === 3 ? '#5c2408' : (x+y)%5 < 2 ? '#fff080' : '#ff9420'; if (y > 21) { const h = Math.sin(x*1.7)*2+24; return y > h ? (x*3+y)%5 < 2 ? '#ffe060' : '#ff8018' : '#601c10'; } return y > 18 ? '#3c1410' : '#1c1014'; }
+  if (u < 11 && y > 11 && y < 29) return y < 13 || u > 10 ? '#d8a83c' : '#a87418'; if (y > 3 && y < 9 && u < 9) return x%3 === 0 ? '#3c444f' : lit ? '#ff9c30' : '#5c646f'; if (n === 1) return y === 1 || x === 1 ? '#c0c8d0' : '#4c545f'; const b = (y>>2)%2*4; return y%4 === 0 || (x+b)%8 === 0 ? '#5c646f' : (x*7+y*3)%11 < 2 ? '#98a0ac' : '#808893'; });
+NEW.t_furnace = oven(false); NEW.t_furnace_on = oven(true);
+
 // ---------- the interface ----------
 const cell = (r, i) => img(20, 20, (x, y) => { const m = 19, n = Math.min(x, y, m-x, m-y), c = Math.min(x, m-x)+Math.min(y, m-y); if (c < 2) return null; return n === 0 || c === 2 ? '#0c2430' : n === 1 || c === 3 ? r : i; });
 for (const [n, r, i] of [['blue','#78c0dc'],['purple','#a868d8'],['orange','#f08038'],['green','#78c878'],['tan','#d8c088'],['grey','#707c84','#24303890']]) NEW['cell_'+n] = cell(r, i || '#0c2c3cd8');

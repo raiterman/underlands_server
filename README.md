@@ -1,6 +1,6 @@
-# Blocksprout
+# Bonk Worlds
 
-Blocksprout (eski adıyla Underlands): oyun (C++20, SDL2) ve çevrimiçi sunucusu.
+Bonk Worlds (eski adlarıyla Underlands ve Blocksprout): oyun (C++20, SDL2) ve çevrimiçi sunucusu.
 
 ## Derleme
 
@@ -8,9 +8,11 @@ Blocksprout (eski adıyla Underlands): oyun (C++20, SDL2) ve çevrimiçi sunucus
 cmake -S cpp -B cpp/build -DCMAKE_PREFIX_PATH=/opt/homebrew && cmake --build cpp/build -j8 && ctest --test-dir cpp/build
 ```
 
+Gökyüzü, logo ve ikon `python3 tools/make_art.py` ile, blok ve eşya resimleri `node src/items_cpp.js` ile üretilir.
+
 ## Yeni sürüm yayınlama
 
-1. `tools/release.sh` çalıştır. Sürümü bir artırır, testleri koşar, `update/` klasörünü ve ilk kurulum için `dist/Blocksprout-mac.zip` dosyasını hazırlar.
+1. `tools/release.sh` çalıştır. Sürümü bir artırır, testleri koşar, `update/` klasörünü ve ilk kurulum için `dist/Bonk-Worlds-mac.zip` dosyasını hazırlar.
 2. `cpp/VERSION` ve `update/` klasörünü commit edip push et.
 3. Sunucuyu yeniden kur (Portainer: pull and redeploy).
 
@@ -18,7 +20,18 @@ Açık oyunlar yeniden bağlanınca yeni sürümü indirir, SHA-256 ile doğrula
 
 ## Steam
 
-`tools/release.sh` Steam için ayrı bir uygulama da hazırlar: `dist/steam/Blocksprout.app`. Bu sürümde video reklamı ve kendini güncelleme kapalıdır. Steam ödüllü reklama izin vermez, güncellemeyi de kendisi dağıtır.
+`tools/release.sh` Steam için ayrı bir uygulama da hazırlar: `dist/steam/Bonk Worlds.app`. Bu sürümde video reklamı ve kendini güncelleme kapalıdır. Steam ödüllü reklama izin vermez, güncellemeyi de kendisi dağıtır.
+
+### Steam hesabı ve gem paketleri
+
+Oyuncu Steam ile girer: adı Steam adıdır, eşyaları, seviyesi, XP'si ve gem'leri Steam hesabına kaydolur. Aynı bilgisayardaki misafir kaydı ilk girişte hesaba taşınır. Gem'i yalnızca sunucu, Steam ödemeyi onaylayınca verir.
+
+1. Steamworks'te App ID al. SDK'daki `redistributable_bin/osx/libsteam_api.dylib` dosyasını bu depoda `steam/` klasörüne koy (git'e girmez), sonra `tools/release.sh` çalıştır.
+2. Steamworks'te Microtransaction yetkisi olan bir publisher Web API anahtarı oluştur.
+3. Sunucuda `STEAM_KEY` ve `STEAM_APPID` ortam değişkenlerini ayarla. Anahtarı depoya koyma.
+4. Satın almalar önce Steam'in deneme ortamına gider, para çekilmez. Her şey çalışınca `STEAM_LIVE=1` yap.
+
+Paketler ve dolar fiyatları `cpp/src/sim.hpp` içindeki `PACKS` tablosunda. İade edilen ödemelerin gem'i geri alınmaz.
 
 ## Ödüllü video (ayeT-Studios)
 

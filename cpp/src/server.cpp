@@ -3,8 +3,10 @@
 #include "ads.hpp"
 #include "net.hpp"
 #include "sim.hpp"
+#include "steamweb.hpp"
 #include <csignal>
 #include <filesystem>
+#include <future>
 #include <iostream>
 #include <memory>
 
@@ -13,7 +15,7 @@ static std::string env(const char* k, const char* d) { const char* v = getenv(k)
 static std::string lower(std::string s) { for (char& c : s) c = tolower((unsigned char)c); return s; }
 static std::string header(const std::string& h, const std::string& k) { size_t p = lower(h).find("\r\n"+k+":"); if (p == std::string::npos) return ""; p += k.size()+3; size_t e = h.find("\r\n", p); while (p < e && h[p] == ' ') p++; return h.substr(p, e-p); }
 
-struct Peer { int fd; std::string in = "", out = ""; std::shared_ptr<const std::string> file = nullptr; size_t sent = 0; bool ws = false, alive = true, dead = false, bye = false; double budget = 80, last = 0, beat = 0; };
+struct Peer { int fd; std::string in = "", out = ""; std::shared_ptr<const std::string> file = nullptr; size_t sent = 0; bool ws = false, alive = true, dead = false, bye = false; double budget = 80, last = 0, beat = 0; bool asking = false; std::vector<J> held = {}; };
 
 int main() {
   const std::string port = env("PORT", "8123"), host = env("HOST", "127.0.0.1"), file = env("DATA", "data/world.json");
@@ -24,6 +26,7 @@ int main() {
       for (auto& f : m["files"].a) { std::string d; const std::string& p = f["p"].s; if (p.find("..") != std::string::npos || !readFile(dir+p, d) || double(d.size()) != f["n"].num()) { whole = false; break; } set[at+std::to_string(m["v"].i())+"/"+p] = std::make_shared<const std::string>(std::move(d)); } if (!whole) { std::cerr << "Incomplete update, not serving it: " << plat << "\n"; continue; } served.merge(set); newest[plat] = m["v"].i(); std::cout << "Update: " << plat << " version " << newest[plat] << "\n"; } }
   std::signal(SIGINT, [](int) { quit = 1; }); std::signal(SIGTERM, [](int) { quit = 1; }); std::signal(SIGPIPE, SIG_IGN);
   J save; std::string text; if (readFile(file, text) && !J::parse(text, save)) { std::cerr << "Save could not be read, server not started: " << file << "\n"; return 1; }
+  if (sim::oldWorlds(save) && !std::filesystem::exists(file+".100x40") && !writeFile(file+".100x40", text)) { std::cerr << "Could not back up the save, server not started: " << file << "\n"; return 1; }
   int ls = socket(AF_INET, SOCK_STREAM, 0), on = 1; setsockopt(ls, SOL_SOCKET, SO_REUSEADDR, &on, sizeof on); sockaddr_in a{}; a.sin_family = AF_INET; a.sin_port = htons(atoi(port.c_str()));
   if (inet_pton(AF_INET, host.c_str(), &a.sin_addr) != 1 || bind(ls, (sockaddr*)&a, sizeof a) || listen(ls, 32)) { std::cerr << "Could not open port: " << host << ":" << port << "\n"; return 1; }
   fcntl(ls, F_SETFL, O_NONBLOCK);
@@ -32,6 +35,18 @@ int main() {
   const ads::Config ad{env("AYET_KEY", ""), env("AYET_PLACEMENT", ""), env("AYET_ADSLOT", ""), env("AYET_ADSLOT_ID", ""), atoi(env("AD_GEMS", "100").c_str())}; if (ad.on()) hub.adGems = ad.gems; std::cout << (ad.on() ? "Rewarded video on\n" : "Rewarded video off, needs AYET_KEY, AYET_PLACEMENT and AYET_ADSLOT\n");
   const std::string adDir = (std::filesystem::path(file).parent_path()/"ads").string()+"/";   // ads.txt from the network, head.html for a consent banner
   auto store = [&] { if (!hub.dirty()) return; auto dir = std::filesystem::path(file).parent_path(); std::error_code ec; if (!dir.empty()) std::filesystem::create_directories(dir, ec); if (writeFile(file, hub.save().str())) hub.saved(); else std::cerr << "Could not write save: " << file << "\n"; };
+  // Steam answers slowly, so questions run beside the game and hand back what to do with the answer
+  const steamweb::Web steam{env("STEAM_KEY", ""), env("STEAM_APPID", ""), env("STEAM_API", "https://partner.steam-api.com"), env("STEAM_LIVE", "") == "1"}; std::cout << (steam.on() ? steam.live ? "Steam on, purchases are real\n" : "Steam on, purchases use the sandbox\n" : "Steam off, needs STEAM_KEY and STEAM_APPID\n");
+  std::vector<std::future<std::function<void()>>> jobs; std::set<std::string> settling; double swept = nowMs();
+  auto settle = [&](const std::string& n) { if (jobs.size() >= 16 || !settling.insert(n).second) return; jobs.push_back(std::async(std::launch::async, [&, n]() -> std::function<void()> { const auto r = steam.settle(n); return [&, n, r] { settling.erase(n); if (r == steamweb::PAID && hub.payOrder(n)) { std::cout << "Gem pack paid: " << n << std::endl; store(); } if (r == steamweb::DEAD) hub.dropOrder(n); }; })); };
+  std::function<void(int, const J&)> route = [&](int id, const J& m) { auto it = peers.find(id); if (it == peers.end()) return; Peer& p = it->second; const std::string t = m["t"].s; if (p.asking) { if (p.held.size() < 50) p.held.push_back(m); return; } auto tell = [&, id](const char* s) { hub.env.send(id, J::obj({{"t","msg"}, {"s",s}})); };
+    if (t == "hi" && steam.on() && steamweb::hex(m["steam"].s) && !hub.conns.count(id) && jobs.size() < 16) { p.asking = true;
+      jobs.push_back(std::async(std::launch::async, [&, id, m, tell]() -> std::function<void()> { const auto u = steam.verify(m["steam"].s); return [&, id, m, u, tell] { auto q = peers.find(id); if (q == peers.end() || q->second.dead) return; q->second.asking = false; auto held = std::move(q->second.held); q->second.held.clear();
+        if (u.ok) { hub.hello(id, m, u.id, u.name); hub.env.send(id, sim::packsJ()); for (auto& [n, o] : hub.orders) if (!o.done && o.token == "steam-"+u.id) settle(n); } else { hub.hello(id, m); tell("Steam sign-in failed, you are playing as a guest"); } for (auto& h : held) route(id, h); }; })); return; }
+    if (t == "pack") { if (!steam.on()) return; for (size_t k = 0; k < std::size(sim::PACKS); k++) if (m["id"].s == sim::PACKS[k].id) { const sim::Pack& g = sim::PACKS[k]; const std::string n = jobs.size() < 16 ? hub.order(id, g) : ""; if (n.empty()) return tell("The purchase could not be started, try again later"); store(); const std::string who = hub.conns[id].token.substr(6);
+        jobs.push_back(std::async(std::launch::async, [&, n, who, k, tell]() -> std::function<void()> { const auto& g = sim::PACKS[k]; const bool ok = steam.start(n, who, int(k)+1, g.cents, std::string(g.name)+" ("+std::to_string(g.gems)+" gems)"); return [&, n, ok, tell] { if (!ok) { hub.dropOrder(n); tell("Steam could not start the purchase"); } }; })); } return; }
+    if (t == "txn") { auto o = hub.orders.find(m["order"].s); auto c = hub.conns.find(id); if (o == hub.orders.end() || o->second.done || c == hub.conns.end() || c->second.token != o->second.token) return; return settle(m["order"].s); }
+    hub.handle(id, m); };
   std::cout << "Game ready: http://" << (host == "0.0.0.0" ? "localhost" : host) << ":" << port << std::endl;
   double tick = nowMs(), stored = tick;
   while (!quit) {
@@ -49,9 +64,11 @@ int main() {
         else if (path == "/ads/reward" && ad.on()) { auto q = ads::query(qs); if (!ads::genuine(q, ad.key, header(h, "x-ayetstudios-security-hash"))) reply("403 Forbidden", "text/plain", "imza"); else { const bool ours = ad.slotId.empty() || q["slot"] == ad.slotId; const bool ok = ours && atof(q["amount"].c_str()) > 0 && hub.reward(q["uid"], q["tx"]); std::cout << "Video reward: " << (ok ? "paid" : "not paid") << std::endl; if (ok) store(); reply("200 OK", "text/plain", "ok"); } }
         else if (path == "/health" || (web.empty() && path == "/")) { std::string body = "{\"status\":\"ok\",\"service\":\"underlands-server\"}"; p.out += "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nCache-Control: no-cache\r\nConnection: close\r\nContent-Length: "+std::to_string(body.size())+"\r\n\r\n"+body; p.bye = true; }
         else { std::string page, body; if (!web.empty()) { if (path == "/" || path == "/index.html") page = "index.html"; else if (path == "/rig.html") page = "rig.html"; } bool ok = !page.empty() && readFile(web+"/"+page, body); p.out += std::string(ok ? "HTTP/1.1 200 OK" : "HTTP/1.1 404 Not Found")+"\r\nContent-Type: text/html; charset=utf-8\r\nCache-Control: no-cache\r\nConnection: close\r\nContent-Length: "+std::to_string(body.size())+"\r\n\r\n"+body; p.bye = true; } }
-      int op; std::string body; while (p.ws && !p.dead) { int r = net::unframe(p.in, op, body, 4096, true); if (r < 0) p.dead = true; if (r <= 0) break; p.alive = true;   // clients only ever send short, whole frames
+      int op; std::string body; while (p.ws && !p.dead) { int r = net::unframe(p.in, op, body, 8192, true); if (r < 0) p.dead = true; if (r <= 0) break; p.alive = true;   // clients only ever send short, whole frames
         if (op == 8) { p.dead = true; break; } if (op == 9) { p.out += net::frame(10, body, false); continue; } if (op != 1) continue;
-        p.budget = std::min(80., p.budget+(now-p.last)*.06); p.last = now; J m; if (--p.budget < 0 || !J::parse(body, m) || m.t != J::Obj) { p.dead = true; break; } if (m["t"].s == "hi") if (auto v = newest.find(m["plat"].s); v != newest.end()) p.out += net::frame(1, J::obj({{"t","ver"}, {"v",v->second}}).str(), false); hub.handle(ids[k], m); } }
+        p.budget = std::min(80., p.budget+(now-p.last)*.06); p.last = now; J m; if (--p.budget < 0 || !J::parse(body, m) || m.t != J::Obj) { p.dead = true; break; } if (m["t"].s == "hi") if (auto v = newest.find(m["plat"].s); v != newest.end()) p.out += net::frame(1, J::obj({{"t","ver"}, {"v",v->second}}).str(), false); route(ids[k], m); } }
+    for (size_t k = 0; k < jobs.size();) if (jobs[k].wait_for(std::chrono::seconds(0)) == std::future_status::ready) { auto f = jobs[k].get(); jobs.erase(jobs.begin()+long(k)); f(); } else k++;
+    if (steam.on() && now-swept > 30000) { swept = now; for (auto& [n, o] : hub.orders) if (!o.done && now-o.at > 60000 && now-o.at < 36e5) settle(n); }   // an answer that got lost
     if (now-tick >= 66) { tick = now; hub.tick(); }
     if (now-stored >= 5000) { stored = now; store(); }
     for (auto& [id, p] : peers) { if (p.ws ? now-p.beat > 20000 : now-p.beat > 10000) { if (!p.ws || !p.alive) p.dead = true; p.alive = false; p.beat = now; if (p.ws) p.out += net::frame(9, "", false); }
@@ -60,5 +77,5 @@ int main() {
       if (p.bye && p.out.empty() && !p.file) p.dead = true; }
     for (auto it = peers.begin(); it != peers.end();) if (it->second.dead) { int id = it->first; ::close(it->second.fd); it = peers.erase(it); hub.leave(id); } else ++it;
   }
-  store(); return 0;
+  for (auto& j : jobs) j.get()(); store(); return 0;
 }

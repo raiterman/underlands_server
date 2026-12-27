@@ -1,0 +1,9 @@
+sky_far 0 0 1024 190
+sky_near 0 191 1024 140
+sky_hill 0 332 1024 120
+sky_wood 0 453 1024 170
+logo 0 624 210 96
+sky_sun 211 624 112 112
+sky_cloud0 324 624 118 46
+sky_cloud1 443 624 84 34
+sky_cloud2 528 624 56 22

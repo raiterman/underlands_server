@@ -22,7 +22,7 @@ struct Config { std::string key, placement, slot, slotId; int gems = 100; bool o
 // head = the consent banner's own tags, if the operator has set one up
 inline std::string page(const Config& c, const std::string& id, const std::string& head) {
   std::string slot; for (char q : J(c.slot).str()) if (q == '<') slot += "\\u003c"; else slot += q;
-  return "<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'><meta name=referrer content=origin><title>Blocksprout: Watch a video</title>"+head+
+  return "<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'><meta name=referrer content=origin><title>Bonk Worlds: Watch a video</title>"+head+
   "<script src='https://cdn.ayet.io/offerwall/js/ayetvideosdk.min.js'></script><style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#0c3448;font:18px/1.5 ui-monospace,Menlo,monospace;color:#fff}main{width:min(720px,92vw);text-align:center;background:#246884;border:4px solid #a8e0f4;padding:24px;box-sizing:border-box}h1{color:#ffe45c;font-size:26px;margin:0 0 8px}button{font:inherit;font-weight:700;color:#0c3408;background:#5cc040;border:4px solid #c8ff9c;padding:12px 28px;cursor:pointer}button:disabled{background:#8098a4;border-color:#b8c8d0;color:#203038;cursor:default}#v{margin:16px auto 0}</style>"
   "<main><h1>Watch a video, earn "+std::to_string(c.gems)+" gems</h1><p id=s role=status>Getting ready</p><button id=b disabled>Watch video</button><div id=v></div></main><script>\n"
   "const s=document.getElementById('s'),b=document.getElementById('b'),say=t=>{s.textContent=t},again=t=>{say(t);b.disabled=false};\n"
