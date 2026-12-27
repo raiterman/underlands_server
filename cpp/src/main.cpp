@@ -7,6 +7,15 @@
 #include "steamworks.hpp"
 #include "sim.hpp"
 #include "update.hpp"
+#if defined(__APPLE__)
+#include <TargetConditionals.h>
+#if TARGET_OS_IPHONE
+extern "C" void underlands_ios_safe_area(SDL_Window*, int*, int*, int*, int*);
+extern "C" void underlands_ios_kbd_init();
+extern "C" int underlands_ios_kbd_visible();
+extern "C" void underlands_ios_set_kbd(SDL_Window*, int);
+#endif
+#endif
 #include <ctime>
 #include <memory>
 using namespace sim;
@@ -21,7 +30,7 @@ struct Bit { double x, y, vx, vy, t; unsigned c; int s; }; struct Spark { double
 struct Log { string who, s, time; bool me; double age; };
 
 static Gfx G; static Sound snd; static SDL_Window* win; static SDL_Texture *low, *glow; static int VW, VH;    // VW, VH: window in real pixels
-static Map tiles(WW*WH), walls(WW*WH); static string worldName, owner, goWorld, prefs; static bool mine = false, can = false, newRules = false, ready = false, greeted = false, bones = false, quitting = false;
+static Map tiles(WW*WH), walls(WW*WH); static string worldName, owner, goWorld, prefs; static int spawnX = SPAWN, spawnY = GY - 1; static bool mine = false, can = false, newRules = false, ready = false, greeted = false, bones = false, quitting = false;
 static std::map<int, CTree> trees; static std::map<int, CDrop> drops; static std::map<int, Crack> dmg; static std::map<int, double> pop; static std::map<int, Entity> others;
 static std::map<int,int> inv; static std::vector<int> order; static int gems = 0, level = 0, xp = 0, xpGoal = 1; static double gemPop = 0;
 static std::vector<Bit> bits; static std::vector<Spark> sparks; static std::vector<Fly> fly; static std::vector<Float> floats; static std::vector<Log> logs; static std::vector<J> lobby;
@@ -34,6 +43,8 @@ static struct { bool open = false, pub = true; int key = 0, cur = 0; string f[3]
 static bool noclip = false; static struct { double played = -1, age = 0, mute = 0, at = 0; } meInfo;
 struct CMob { int kind, hp; double x, y, tx, ty; bool face; double t = 0, hurt = 0; }; static std::map<int, CMob> mobs; struct CLine { int key, s; double t; }; static std::map<int, CLine> lines;   // creatures near me, and who is fishing where
 static struct { bool open = false, fresh = true; int cur = 0; double busy = 0; string f[3], err; } acnt; static string account; static bool hasAccounts = false, testing = false;   // the log-in window; fresh = registering
+static bool titleOpen = true, enteredGame = false;
+static struct { bool open = false, useAcc = false, pendingGuest = false, pendingAuth = false; int cur = 0; double busy = 0; string f[3], err; } loginUi;
 static std::map<int, double> cooking;   // furnaces that are shut right now
 static string cameFrom;   // the world Back returns to
 static string toastS, bannerS, namedS; static double toastT = 0, bannerT = 0, namedT = 0;
@@ -58,7 +69,7 @@ static bool itemLock(int k) { if (auto* c = citem(k)) return c->lock; if (auto* 
 static bool itemDecor(int k) { if (auto* c = citem(k)) return c->decor; return isDecorBlock(k); }
 static bool itemGlow(int k) { if (auto* c = citem(k)) return c->glow; return isGlow(k); }
 static unsigned itemCol(int k, int i) { if (auto* c = citem(k)) return c->c[i]; if (auto* it = item(k)) return it->c[i]; return 0; }
-static bool clientIsItem(int n) { int b = isSeed(n) ? n-SEED : n; if (!hasItemId(b)) return false; if (isGear(n)) return !itemWear(b).empty(); if (isSeed(n)) return itemGrow(b) > 0; return itemGrow(b) > 0 || isFish(b) || itemLock(b) || b == ATM || itemDecor(b); }
+static bool clientIsItem(int n) { int b = isSeed(n) ? n-SEED : n; if (!hasItemId(b)) return false; if (isGear(n)) return !itemWear(b).empty(); if (isSeed(n)) return itemGrow(b) > 0; return itemGrow(b) > 0 || isFish(b) || itemLock(b) || b == ATM || itemDecor(b) || isSpecialTool(b); }
 bool COffer::gear() const { return all.size() == 1 && !seeds && !itemWear(item).empty(); }
 static void loadCatalog(const J& m) {
   catItems.clear(); catMap.clear(); catShop.clear();
@@ -95,13 +106,14 @@ static void recvMsg(const J& m);
 static void flushLocal() { while (!inbox.empty()) { auto q = std::move(inbox); inbox.clear(); for (auto& m : q) recvMsg(m); } }
 static void send(const J& m) { if (local) { local->handle(1, m); flushLocal(); } else ws.send(m.str()); }
 static void goOffline() { worldSize(false); J s; string t; if (readFile(prefs+"world.json", t) && !J::parse(t, s)) { rename((prefs+"world.json").c_str(), (prefs+"world.bozuk.json").c_str()); s = J(); toast("Save could not be read, a backup was kept"); } if (string b = prefs+"world.100x40.json", o; oldWorlds(s) && !readFile(b, o)) writeFile(b, t);
-  local = std::make_unique<Hub>(Env{[](int id, const J& m) { if (id == 1) inbox.push_back(m); }, nowMs, rnd}, s); local->hello(1, J::obj({{"t","hi"}, {"token",conf["offtoken"].s}, {"flag",pl.flag}}), steam.on ? steam.id : "", steam.name); flushLocal(); }
+  string gn = conf["guestName"].s; if (gn.empty()) gn = "Guest";
+  local = std::make_unique<Hub>(Env{[](int id, const J& m) { if (id == 1) inbox.push_back(m); }, nowMs, rnd}, s); local->hello(1, J::obj({{"t","hi"}, {"token",conf["offtoken"].s}, {"flag",pl.flag}, {"nick",gn}}), steam.on ? steam.id : "", steam.name); flushLocal(); }
 static void saveLocal() { if (local && local->dirty() && writeFile(prefs+"world.json", local->save().str())) local->saved(); }
 static void netTick() {
   steam.poll(secs(), [](const string& order, bool yes) { if (!yes) toast("Purchase cancelled"); if (!local) ws.send(J::obj({{"t","txn"}, {"order",order}, {"ok",yes}}).str()); });
   if (local) { double n = nowMs(); if (n-hubTick >= 66) { hubTick = n; local->tick(); flushLocal(); } if (n-hubSave > 4000) { hubSave = n; saveLocal(); } return; }
   ws.poll([](const string& s) { J m; if (J::parse(s, m)) recvMsg(m); });
-  if (ws.st == net::Client::Open && !wasOpen && steam.ready(secs())) { wasOpen = everOnline = true; retry = 0; send(J::obj({{"t","hi"}, {"token",conf["token"].s}, {"flag",pl.flag}, {"plat",noUpdate ? "" : UNDERLANDS_PLATFORM}, {"back",back}, {"steam",steam.on ? steam.use() : ""}, {"session",steam.on ? "" : conf["session"].s}})); back = true; if (!goWorld.empty()) send(J::obj({{"t","enter"}, {"w",goWorld}})); }
+  if (ws.st == net::Client::Open && !wasOpen && steam.ready(secs())) { wasOpen = everOnline = true; retry = 0; send(J::obj({{"t","hi"}, {"token",conf["token"].s}, {"flag",pl.flag}, {"nick",conf["guestName"].s}, {"plat",noUpdate ? "" : UNDERLANDS_PLATFORM}, {"back",back}, {"steam",steam.on ? steam.use() : ""}, {"session",steam.on ? "" : conf["session"].s}})); back = true; if (!goWorld.empty()) send(J::obj({{"t","enter"}, {"w",goWorld}})); }
   if (ws.st == net::Client::Closed) {
     if (wasOpen) { wasOpen = false; others.clear(); retryAt = secs()+.8; }
 #ifndef UNDERLANDS_STEAM
@@ -130,7 +142,7 @@ static void setTree(const J& m) { int key = m["key"].i(), k = m["k"].i(); if (k 
 static void setDrop(const J& d, bool settled = false) { int id = d["id"].i(), it = d["item"].t == J::Str ? GEM : d["item"].i(); if (it != GEM && !isItem(it)) return; auto o = drops.find(id); double cy = settled ? d["y"].num() : o != drops.end() ? o->second.cy : d["from"].num(), t = o != drops.end() ? o->second.t : 0; drops[id] = {id, it, d["n"].i(1), d["x"].num(), d["y"].num(), 0, cy, t}; }
 static double camX = 0, camY = 0; static int W = 1, H = 1; static bool centerCam = false; static string sentS; static double sendT = 0;
 static void readInv(const J& m) { inv.clear(); for (auto& [k, v] : m["inv"].o) if (clientIsItem(atoi(k.c_str())) && v.i() > 0) inv[atoi(k.c_str())] = v.i(); gems = m["gems"].i(); if (m["lv"]) { level = m["lv"].i(); xp = m["xp"].i(); xpGoal = std::max(1, m["need"].i(1)); } for (int& n : order) if (!inv.count(n)) n = 0; for (auto& [k, n] : inv) if (std::find(order.begin(), order.end(), k) == order.end()) { auto z = std::find(order.begin(), order.end(), 0); if (z == order.end()) order.push_back(k); else *z = k; } if (tool == ITEM && !inv.count(held)) tool = FIST; }
-static bool solidBox(double x, double y); static void openChat(bool v); static void openAcct(bool fresh); static void typing(); static void splash(double x, double y, int n) { for (int i = 0; i < n; i++) bits.push_back({x+rnd()*16-8, y-rnd()*4, rnd()*120-60, -50-rnd()*130, .3+rnd()*.3, i%3 ? 0x8cdcffu : 0xffffffu, 1+i%2}); } static void setNoclip(bool on); static void showLobby(); static void bought(); static void tradeMsg(const J& m); static void fitMsg(const J& m); static void setGate(const J& m); static void setTune(const J& m);
+static bool solidBox(double x, double y); static void openChat(bool v); static void openAcct(bool fresh); static void typing(); static void splash(double x, double y, int n) { for (int i = 0; i < n; i++) bits.push_back({x+rnd()*16-8, y-rnd()*4, rnd()*120-60, -50-rnd()*130, .3+rnd()*.3, i%3 ? 0x8cdcffu : 0xffffffu, 1+i%2}); } static void setNoclip(bool on); static void showLobby(); static void bought(); static void tradeMsg(const J& m); static void fitMsg(const J& m); static void setGate(const J& m); static void setTune(const J& m); static void openLogin(); static void openWorldClearDialog();
 static string money(int n); static void choose(int q); static const std::vector<COffer>& offers();
 static void recvMsg(const J& m) {
   const string& t = m["t"].s; int key = m["key"].i(-1); bool k = key >= 0 && key < WW*WH;
@@ -139,8 +151,33 @@ static void recvMsg(const J& m) {
   else
 #endif
   if (t == "adpaid") { gems = m["gems"].i(); toast("Video reward: +"+std::to_string(m["n"].i())+" gems!"); sfx("gem"); }
-  else if (t == "hello") { adPay = 0; pl.mod = m["mod"].yes(); pl.name = m["name"].s; hasAccounts = m["accounts"].yes(); account = m["acc"].s; if (!account.empty()) acnt.open = false; if (hasAccounts && account.empty() && !steam.on && !testing && !conf["guest"].yes() && !m["steam"].yes()) openAcct(conf["acc"].s.empty()); if (!m["steam"].yes() && !m["token"].s.empty()) { conf.set(local ? "offtoken" : "token", m["token"].s); saveConf(); } level = m["lv"].i(); xp = m["xp"].i(); xpGoal = std::max(1, m["need"].i(1)); if (level) gems = m["gems"].i(); }
-  else if (t == "auth") { acnt.busy = 0; if (m["gone"].yes()) { conf.set("session", ""); conf.set("guest", false); saveConf(); } else if (m["ok"].yes()) { conf.set("session", m["session"].s); conf.set("acc", m["name"].s); conf.set("guest", false); saveConf(); acnt.open = false; for (auto& q : acnt.f) q.clear(); typing(); toast(m["fresh"].yes() ? "Account created. Welcome, "+m["name"].s+"!" : "Welcome back, "+m["name"].s+"!"); sfx("buy"); } else { acnt.err = m["why"].s; sfx("no"); } }
+  else if (t == "hello") {
+    adPay = 0; pl.mod = m["mod"].yes(); pl.name = m["name"].s; hasAccounts = m["accounts"].yes(); account = m["acc"].s;
+    if (!account.empty()) { acnt.open = false; if (loginUi.open && loginUi.pendingAuth) { loginUi.open = false; loginUi.pendingAuth = false; loginUi.busy = 0; enteredGame = true; showLobby(); } }
+    if (loginUi.open && loginUi.pendingGuest && account.empty()) {
+      loginUi.pendingGuest = false; loginUi.busy = 0; loginUi.open = false; enteredGame = true;
+      string gn = conf["guestName"].s; if (gn.empty()) gn = "Guest";
+      if (gn != pl.name) send(J::obj({{"t","nick"}, {"name",gn}}));
+      showLobby();
+    }
+    if (loginUi.open && loginUi.pendingAuth && account.empty()) {
+      loginUi.pendingAuth = false;
+      if (!hasAccounts) { loginUi.busy = 0; loginUi.err = "Server cannot verify accounts right now"; }
+      else send(J::obj({{"t","login"}, {"name",loginUi.f[1]}, {"pass",loginUi.f[2]}}));
+    }
+    if (!m["steam"].yes() && !m["token"].s.empty()) { conf.set(local ? "offtoken" : "token", m["token"].s); saveConf(); }
+    level = m["lv"].i(); xp = m["xp"].i(); xpGoal = std::max(1, m["need"].i(1)); if (level) gems = m["gems"].i();
+  }
+  else if (t == "auth") {
+    acnt.busy = 0; loginUi.busy = 0; loginUi.pendingAuth = false;
+    if (m["gone"].yes()) { conf.set("session", ""); conf.set("guest", false); saveConf(); }
+    else if (m["ok"].yes()) {
+      conf.set("session", m["session"].s); conf.set("acc", m["name"].s); conf.set("guest", false); saveConf();
+      acnt.open = false; for (auto& q : acnt.f) q.clear();
+      if (loginUi.open) { loginUi.open = false; loginUi.err.clear(); loginUi.f[2].clear(); enteredGame = true; showLobby(); }
+      typing(); toast(m["fresh"].yes() ? "Account created. Welcome, "+m["name"].s+"!" : "Welcome back, "+m["name"].s+"!"); sfx("buy");
+    } else { acnt.err = m["why"].s; loginUi.err = m["why"].s; sfx("no"); }
+  }
   else if (t == "mobs") { std::set<int> on; for (auto& q : m["l"].a) { if (q.a.size() != 6) continue; const int id = q.a[0].i(); on.insert(id); auto [i, fresh] = mobs.try_emplace(id, CMob{q.a[1].i() ? 1 : 0, q.a[5].i(), q.a[2].num(), q.a[3].num(), q.a[2].num(), q.a[3].num(), q.a[4].i() != 0}); CMob& o = i->second; o.tx = q.a[2].num(); o.ty = q.a[3].num(); o.face = q.a[4].i() != 0; o.hp = q.a[5].i(); } std::erase_if(mobs, [&](auto& q) { return !on.count(q.first); }); }
   else if (t == "smack" || t == "slain") { auto i = mobs.find(m["id"].i()); if (i == mobs.end()) return; CMob& o = i->second; const bool dead = t == "slain"; for (int n = 0; n < (dead ? 22 : 7); n++) bits.push_back({o.x+rnd()*18-9, o.y-rnd()*(o.kind ? 10 : 28), rnd()*180-90, -40-rnd()*150, .4+rnd()*.4, o.kind ? n%2 ? 0x6c4888u : 0xa078c0u : n%3 ? 0x7cb060u : 0x4c6c9cu, 2}); if (std::hypot(o.x-pl.x, o.y-pl.y) < 420) snd.play(dead ? "break" : "hit", .5); if (dead) mobs.erase(i); else { o.hp = m["hp"].i(); o.hurt = .22; } }
   else if (t == "bob") { const int id = m["id"].i(), s = m["s"].i(); if (!s || !k) { lines.erase(id); return; } auto& l = lines[id]; const bool cast = l.key != key || !l.s; l = {key, s, 0}; if (cast) { splash(key%WW*T+16, key/WW*T+5, 6); sfx("splash", key); } if (s == 2) { splash(key%WW*T+16, key/WW*T+5, 8); if (id == pl.id) { floats.push_back({"!", key%WW*T+16., key/WW*T-10., 1.2}); snd.play("bite"); } } }
@@ -161,14 +198,22 @@ static void recvMsg(const J& m) {
   else if (t == "fused") { toast("You got: "+std::to_string(m["n"].i())+" "+itemName(m["item"].i())); sfx("buy"); if (ready) stars(pl.x, pl.y-18, 24); choose(m["item"].i()); }
   else if (t == "love" && k) { const double x = key%WW*T+16, y = key/WW*T+16; if (m["win"].yes()) { stars(x, y, 30); floats.push_back({"Golden Love Crystal!", x, y-16, 2.4}); sfx("buy", key); } }
   else if (t == "cook" && k) { const double x = key%WW*T+16, y = key/WW*T+16; cooking[key] = 1.6; stars(x, y, 46); for (int i = 0; i < 40; i++) bits.push_back({x+rnd()*24-12, y-10, rnd()*170-85, -60-rnd()*210, .5+rnd()*.7, i%3 ? i%3 == 1 ? 0xffc030u : 0xfff4a8u : 0xff5a90u, 1+i%3}); sfx("buy", key); }
-  else if (t == "lobby") { if (!goWorld.empty()) return; ready = false; deal.s = 0; others.clear(); drops.clear(); fly.clear(); bits.clear(); sparks.clear(); floats.clear(); tunes.clear(); mobs.clear(); lines.clear(); lobby = m["l"].a; showLobby(); }
+  else if (t == "lobby") { if (!goWorld.empty()) return; ready = false; deal.s = 0; others.clear(); drops.clear(); fly.clear(); bits.clear(); sparks.clear(); floats.clear(); tunes.clear(); mobs.clear(); lines.clear(); lobby = m["l"].a; if (enteredGame) showLobby(); }
   else if (t == "welcome") {
     if (!local) worldSize(m["map"].a.size() == size_t(OLD_W*OLD_H)); if (int(tiles.size()) != WW*WH) { tiles.assign(WW*WH, 0); walls.assign(WW*WH, 0); ready = false; }
     auto grab = [](const J& a, Map& o) { for (size_t i = 0; i < o.size() && i < a.a.size(); i++) { int v = a.a[i].i(); o[i] = v > 0 && v <= BLOCK+SEED && hasItemId(v) && !isGear(v) ? v : 0; } }; grab(m["map"], tiles); grab(m["bg"], walls);
+    spawnX = SPAWN; spawnY = GY - 1; if (m["spawn"].a.size() == 2) { spawnX = std::clamp(m["spawn"].a[0].i(SPAWN), 0, WW-1); spawnY = std::clamp(m["spawn"].a[1].i(GY-1), 0, WH-2); }
     if (worldName != m["world"].s) greeted = ready = false; worldName = goWorld = m["world"].s; owner = m["owner"].s; mine = m["mine"].yes(); newRules = m["can"].t == J::Bool; can = newRules ? m["can"].yes() : owner.empty() || mine; friendsL.clear(); deal.s = 0; conf.set("lastw", worldName); { J l = J::list({worldName}); for (auto& q : conf["recent"].a) if (q.s != worldName && !q.s.empty() && l.a.size() < 8) l.push(q); conf.set("recent", l); } saveConf(); cooking.clear(); mobs.clear(); lines.clear();
     gates.clear(); tunes.clear(); spins.clear(); for (auto& q : m["gates"].a) setGate(q); for (auto& q : m["tunes"].a) setTune(q); for (auto& q : m["spins"].a) if (q["n"].i(-1) >= 0) spins[q["key"].i()].n = q["n"].i(); form.open = false; amt.item = 0; trees.clear(); for (auto& q : m["trees"].a) setTree(q); atms.clear(); for (auto& q : m["atms"].a) setAtm(q); drops.clear(); for (auto& d : m["drops"].a) setDrop(d, true); dmg.clear(); others.clear(); for (auto& p : m["players"].a) others[p["id"].i()] = entity(p); pl.name = m["name"].s; pl.id = m["id"].i(); pl.mod = m["mod"].yes(); pl.hidden = m["hidden"].yes(); noclip &= pl.mod; pl.wear = wearOf(m["wear"]); readInv(m);
-    if (!ready || solidBox(pl.x, pl.y)) { pl.x = SPAWN*T+16; pl.y = GY*T; pl.vx = pl.vy = 0; centerCam = true; } if (m["at"].a.size() == 2) { pl.x = m["at"].a[0].num(); pl.y = m["at"].a[1].num(); pl.vx = pl.vy = 0; centerCam = true; } pl.pet.on = false; ready = true; sentS.clear();
+    if (!ready || solidBox(pl.x, pl.y)) { pl.x = spawnX*T+16; pl.y = (spawnY+1)*T; pl.vx = pl.vy = 0; centerCam = true; } if (m["at"].a.size() == 2) { pl.x = m["at"].a[0].num(); pl.y = m["at"].a[1].num(); pl.vx = pl.vy = 0; centerCam = true; } pl.pet.on = false; ready = true; sentS.clear();
     if (!greeted) { logLine("You entered "+worldName+"."); if (!owner.empty()) logLine(mine ? "This world is yours." : "This world is locked by "+owner+"."); bannerS = worldName; bannerT = 2.4; pl.hp = 4; pl.breath = 1; pl.dying = 0; pl.act.clear(); greeted = true; sfx("door"); } }
+  else if (t == "spawn") { spawnX = std::clamp(m["x"].i(spawnX), 0, WW-1); spawnY = std::clamp(m["y"].i(spawnY), 0, WH-2); stars(spawnX*T+16, spawnY*T+16, 14); sfx("door"); }
+  else if (t == "sync") {
+    auto grab = [](const J& a, Map& o) { for (size_t i = 0; i < o.size() && i < a.a.size(); i++) { int v = a.a[i].i(); o[i] = v > 0 && v <= BLOCK+SEED && hasItemId(v) && !isGear(v) ? v : 0; } };
+    grab(m["map"], tiles); grab(m["bg"], walls); trees.clear(); atms.clear(); gates.clear(); tunes.clear(); spins.clear(); dmg.clear(); cooking.clear(); lines.clear(); pop.clear();
+    drops.clear(); for (auto& d : m["drops"].a) setDrop(d, true);
+    stars(pl.x, pl.y-16, 36); sfx("buy");
+  }
   else if (t == "owner") { const bool news = owner.empty() != m["name"].s.empty(); owner = m["name"].s; mine = m["mine"].yes(); can = owner.empty() || mine || m["can"].yes(); friendsL = m["list"].a; if (news) { logLine(owner.empty() ? worldName+" is no longer locked." : worldName+" is now locked by "+owner+"."); sfx("door"); } }
   else if (t == "trade") tradeMsg(m);
   else if (t == "fit") fitMsg(m); else if (t == "gate" && k) setGate(m); else if (t == "tune" && k) setTune(m);
@@ -207,9 +252,10 @@ static void setNoclip(bool on) { if (noclip == on) return; noclip = on; pl.vx = 
 static bool reach(int i, int j) { return std::hypot(i*T+16-pl.x, j*T+16-(pl.y-15)) < T*2.9; }
 static void report(bool now) { char b[160]; snprintf(b, 160, "%.1f,%.1f,%.0f,%.0f,%d,%d,%s,%.0f,%d", pl.x, pl.y, pl.vx, pl.vy, pl.face, pl.ground, pl.act.c_str(), pl.aim, pl.seq); if (sentS != b && (now || sendT <= 0)) { sentS = b; sendT = .066; auto r1 = [](double v) { return std::round(v*10)/10; }; send(J::obj({{"t","p"}, {"s",J::list({r1(pl.x), r1(pl.y), std::round(pl.vx), std::round(pl.vy), int(pl.face), int(pl.ground), pl.act, std::round(pl.aim), pl.seq})}})); } }
 static void useTile(int i, int j, bool place) {
-  if (pl.cool > 0) return; pl.cool = .2; if (itemLock(at(i, j)) && !owner.empty() && !mine) toast(worldName+" is owned by "+owner);
+  if (place && held == WORLD_CLEARER) { openWorldClearDialog(); return; }
+  if (pl.cool > 0) return; pl.cool = held == DOOR_MOVER && place ? .4 : .2; if (itemLock(at(i, j)) && !owner.empty() && !mine) toast(worldName+" is owned by "+owner);
   double dx = i*T+16-pl.x, dy = j*T+16-(pl.y-14); if (std::fabs(dx) > 8) pl.face = dx > 0; act("punch", .2, std::clamp(-std::atan2(dy, std::max(10., std::fabs(dx)))*180/M_PI, -65., 65.));
-  bool inside = i >= 0 && i < WW && j >= 0 && j < WH; int key = j*WW+i; if (place ? !reach(i, j) || at(i, j) : !at(i, j) && !(inside && (walls[key] || trees.count(key)))) sfx("swing"); if (pl.shiny()) sfx("star");
+  bool inside = i >= 0 && i < WW && j >= 0 && j < WH; int key = j*WW+i; if (place ? held != DOOR_MOVER && (!reach(i, j) || at(i, j)) : !at(i, j) && !(inside && (walls[key] || trees.count(key)))) sfx("swing"); if (pl.shiny()) sfx("star");
   if (reach(i, j)) { report(true); send(place ? J::obj({{"t","use"}, {"i",i}, {"j",j}, {"item",held}}) : J::obj({{"t","hit"}, {"i",i}, {"j",j}})); } }
 static void swing(double x, double y) { const double dx = x-pl.x, dy = y-(pl.y-14); if (std::fabs(dx) > 8) pl.face = dx > 0; act("punch", .2, std::clamp(-std::atan2(dy, std::max(10., std::fabs(dx)))*180/M_PI, -65., 65.)); sfx("swing"); report(true); }
 static void smack(int id) { if (pl.cool > 0) return; pl.cool = .24; const CMob& o = mobs.at(id); swing(o.x, o.y-(o.kind ? 5 : 14)); send(J::obj({{"t","smack"}, {"id",id}})); }
@@ -220,8 +266,10 @@ static bool wetAt(double x, double y) { return at(fdiv(x), fdiv(y)) == WATER; }
 static void angle(int i, int j) { if (pl.cool > 0) return; pl.cool = .4; auto l = lines.find(pl.id); if (l == lines.end() && std::hypot(i*T+16-pl.x, j*T+16-(pl.y-15)) > T*5.6) return toast("That water is too far away"); if (l != lines.end()) { i = l->second.key%WW; j = l->second.key/WW; } swing(i*T+16, j*T+16); send(J::obj({{"t","cast"}, {"i",i}, {"j",j}})); }
 static void die() { if (pl.dying) return; pl.dying = 1.5; act("death"); sfx("die"); }
 static void stepAct(Entity& e, double dt) { e.t += dt; e.squash = std::max(0., e.squash-dt); if (!e.act.empty()) { e.at += dt; auto& a = rig::anim(e.act); if (e.at >= double(a.n)/a.fps+(e.act == "death" ? 1 : 0)) e.act.clear(); } }
-static double S = 4; static int goal = 4, base = 0, zMin = 1, zMax = 9;
+static double S = 4; static int goal = 4, base = 0, zMin = 1, zMax = 9, safeL = 0, safeR = 0, safeB = 0;
 static struct { int x = 0, y = 0, px = 0, py = 0, wheel = 0; double wheelF = 0; bool down = false, up = false, world = false, inside = true; R owner{}; } mouse;
+static std::vector<std::pair<SDL_FingerID, SDL_Point>> fingers; static bool fingerWorld = false; static SDL_FingerID fingerWorldId = 0; static SDL_Point fingerWorldPos{0, 0};
+static bool fingerIn(const R& r) { for (const auto& [id, p] : fingers) if (in(r, p.x, p.y)) return true; return false; }
 static std::pair<double, double> toWorld(int x, int y) { return {x/S+camX, y/S+camY}; }
 // pets trot or fly after their owner without a leash; rainbow pets emit a colorful trail
 static void stepPet(Entity& e, double dt) {
@@ -256,10 +304,10 @@ static void step(double dt) {
   else { if (!up && pl.vy < -150) pl.vy += 1700*dt; pl.vy = std::min(FALL, pl.vy+GRAV*dt); } if (pl.vy >= 0) pl.jumped = false;
   if (noclip && !dead) { const double v = RUN*1.8; pl.vx = dir*v; pl.vy = (int(keys.down)-int(up))*v; pl.x = std::clamp(pl.x+pl.vx*dt, HW, WW*T-HW); pl.y = std::clamp(pl.y+pl.vy*dt, double(HH), double(WH*T)); pl.ground = true; pl.jumped = false; pl.squash = 0; pl.safe = .5; }
   bool was = pl.ground; if (!noclip || dead) pl.ground = false, moveBy(pl.vx*dt, pl.vy*dt); if (was && !pl.ground && pl.vy > 0 && pl.vy < 30 && solidBox(pl.x, pl.y+1)) pl.ground = true; pl.cool -= dt; stepAct(pl, dt);
-  if (!dead) { static bool pressed = false; const bool rod = pl.worn("hand") == ROD, out = lines.count(pl.id), first = !pressed; pressed = fist || mouse.world;
+  if (!dead) { static bool pressed = false; const bool rod = pl.worn("hand") == ROD, out = lines.count(pl.id), first = !pressed; pressed = fist || mouse.world || fingerWorld;
     if (fist && pl.cool <= 0) { const int foe = mobAhead(); int fi = -1, fj = 0; if (rod && !out && !wet) for (int d = 1; d < 5 && fi < 0; d++) for (int e = 0; e < 4 && fi < 0; e++) if (const int i = fdiv(pl.x)+(pl.face ? d : -d), j = fdiv(pl.y-15)+e; at(i, j) == WATER) { fi = i; fj = j; } if (foe) smack(foe); else if (rod && (out || fi >= 0)) { if (first) angle(fi, fj); } else useTile(fdiv(pl.x)+(pl.face ? 1 : -1), fdiv(pl.y-15), false); }
-    if (mouse.world && tool != WRENCH) { auto [x, y] = toWorld(mouse.x, mouse.y); int i = fdiv(x), j = fdiv(y); if (const int foe = mobUnder(x, y)) smack(foe); else if (rod && !placing() && (out || at(i, j) == WATER)) { if (first) angle(i, j); } else if (!placing() || reach(i, j)) useTile(i, j, placing()); } }
-  if (pl.dying && (pl.dying -= dt) <= 0) { pl.dying = 0; pl.act.clear(); pl.x = SPAWN*T+16; pl.y = GY*T; pl.vx = pl.vy = 0; pl.hp = 4; pl.breath = 1; pl.safe = 2; sfx("door"); stars(pl.x, pl.y-16, 8); }
+    if ((mouse.world || fingerWorld) && tool != WRENCH) { const int wx = mouse.world ? mouse.x : fingerWorldPos.x, wy = mouse.world ? mouse.y : fingerWorldPos.y; auto [x, y] = toWorld(wx, wy); int i = fdiv(x), j = fdiv(y); if (const int foe = mobUnder(x, y)) smack(foe); else if (rod && !placing() && (out || at(i, j) == WATER)) { if (first) angle(i, j); } else if (!placing() || reach(i, j) || held == WORLD_CLEARER) useTile(i, j, placing()); } }
+  if (pl.dying && (pl.dying -= dt) <= 0) { pl.dying = 0; pl.act.clear(); pl.x = spawnX*T+16; pl.y = (spawnY+1)*T; pl.vx = pl.vy = 0; pl.hp = 4; pl.breath = 1; pl.safe = 2; sfx("door"); stars(pl.x, pl.y-16, 8); }
   pl.safe -= dt; if ((pl.heal -= dt) <= 0) { pl.heal = 4; pl.hp = std::min(4, pl.hp+1); }
   if (!pl.dying && pl.safe <= 0) { auto La = [](double x, double y) { return at(fdiv(x), fdiv(y)) == LAVA; }; double X = pl.x, Y = pl.y; bool l = La(X-HW-1.5, Y-4) || La(X-HW-1.5, Y-HH+3), r = La(X+HW+1.5, Y-4) || La(X+HW+1.5, Y-HH+3), f = La(X-HW+1, Y+1.5) || La(X+HW-1, Y+1.5), u = La(X, Y-HH-1.5);
     if (l || r || f || u) { pl.safe = .45; pl.heal = 4; pl.vy = u ? 120 : -300; pl.vx = l ? 190 : r ? -190 : pl.vx ? pl.vx : pl.face ? 60 : -60; pl.ground = false; pl.jumped = true; pl.air = 1; sfx("burn"); static const unsigned C[] = {0xffd040,0xf06414,0xa01c08}; for (int i = 0; i < 12; i++) bits.push_back({X+rnd()*16-8, Y-rnd()*20, rnd()*120-60, -60-rnd()*120, .5, C[i%3], 2}); if (--pl.hp <= 0) die(); else act("hurt"); } }
@@ -282,7 +330,14 @@ static void step(double dt) {
 // ---------- drawing the world, one art pixel at a time, into a small texture ----------
 static void view() { int w = int(std::ceil(VW/S)), h = int(std::ceil(VH/S)); if (w == W && h == H && low) return; double ox = camX+W/2., oy = camY+H*.6; W = w; H = h; if (low) SDL_DestroyTexture(low); low = SDL_CreateTexture(G.r, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_TARGET, W, H); SDL_SetTextureBlendMode(low, SDL_BLENDMODE_NONE); camX = ox-W/2.; camY = oy-H*.6; }
 static void setZoom(double z) { goal = std::clamp(int(std::round(z)), zMin, zMax); }
-static void resize() { SDL_GetRendererOutputSize(G.r, &VW, &VH); G.P = std::clamp(int(std::round(std::min(VW/410., VH/250.))), 1, 8); double ratio = base ? double(goal)/base : 1; base = std::max(1, int(std::round(std::min(VW/240., VH/265.)))); zMin = std::max({1, int(std::ceil(std::max(double(VW)/(WW*T), double(VH)/(WH*T)))), int(std::round(base*.4))}); zMax = std::max(zMin+3, int(std::round(base*2.5))); setZoom(base*ratio); S = goal; view(); }
+static void resize() {
+  SDL_GetRendererOutputSize(G.r, &VW, &VH);
+#if defined(__APPLE__) && TARGET_OS_IPHONE
+  underlands_ios_safe_area(win, &safeL, &safeR, nullptr, &safeB);
+  safeL = std::max(0, safeL); safeR = std::max(0, safeR); safeB = std::max(0, safeB);
+#endif
+  G.P = std::clamp(int(std::round(std::min(VW/410., VH/250.))), 1, 8); double ratio = base ? double(goal)/base : 1; base = std::max(1, int(std::round(std::min(VW/240., VH/265.)))); zMin = std::max({1, int(std::ceil(std::max(double(VW)/(WW*T), double(VH)/(WH*T)))), int(std::round(base*.4))}); zMax = std::max(zMin+3, int(std::round(base*2.5))); setZoom(base*ratio); S = goal; view();
+}
 static rig::Pose poseNow(const Entity& e) {
   using namespace rig; auto fr = [](const char* n, double t, bool loop = false) -> const Frame& { auto& a = anim(n); int i = std::max(0, int(t*a.fps)); return a.f[loop ? i%a.n : std::min(i, a.n-1)]; }; Pose p{}; auto put = [&](const Frame& f) { static_cast<Frame&>(p) = f; };
   if (!e.act.empty() && e.act != "punch") { put(fr(e.act.c_str(), e.at)); return p; }
@@ -401,7 +456,7 @@ static void drawWorld() {
   SDL_SetRenderTarget(G.r, low); const int cx = int(std::round(camX)), cy = int(std::round(camY)); const double now = secs();
   drawSky(cx, cy, now);
   std::vector<std::pair<int,int>> lamps;
-  if (!worldsOpen) for (int j = std::max(0, fdiv(cy)); j <= std::min(WH-1, fdiv(cy+H)); j++) for (int i = std::max(0, fdiv(cx)); i <= std::min(WW-1, fdiv(cx+W)); i++) {
+  if (!titleOpen && !loginUi.open && !worldsOpen) for (int j = std::max(0, fdiv(cy)); j <= std::min(WH-1, fdiv(cy+H)); j++) for (int i = std::max(0, fdiv(cx)); i <= std::min(WW-1, fdiv(cx+W)); i++) {
     const int key = j*WW+i, k = tiles[key], x = i*T-cx, y = j*T-cy, v = (i*7+j*13+(i*j&3))%3, E = joins(k) ? sides(i, j, isFull) : -1; const bool clear = seeThrough(k); auto d = dmg.find(key); auto tr = trees.find(key);
     if (walls[key] && (!solid(k) || clear || E != 0)) { const R& wr = edgeOf(walls[key], joins(walls[key]) ? sides(i, j, isWall) : 0, v); G.draw(wr.w > 0 ? wr : itemSpr(walls[key]), x, y, T, T); if (!solid(k) || clear) for (int z : {2}) { if (solid(at(i, j-1))) G.fill(x, y, T, z, 0, 30); if (solid(at(i-1, j))) G.fill(x, y, z, T, 0, 30); if (solid(at(i+1, j))) G.fill(x+T-z, y, z, T, 0, 30); } }
     if (k == WATER) { G.draw(G.get("water_"+std::to_string(int(at(i, j-1) != WATER))+"_"+std::to_string(int(now*4)%4)), x, y, T, T); }
@@ -418,7 +473,7 @@ static void drawWorld() {
   for (auto& [id, o] : others) drawPerson(o, cx, cy); std::vector<rig::M> M; if (ready) M = drawPerson(pl, cx, cy);
   for (auto& [id, l] : lines) if (const Entity* e = who(id)) { const int ax = int(std::round(e->x))-cx+(e->face ? 29 : -29), ay = int(std::round(e->y))-cy-32, bx = l.key%WW*T+16-cx, by = l.key/WW*T-cy+int(l.s == 2 ? 6+sin(l.t*30)*2 : 3+sin(now*3)*1.4), n = std::max(1, std::max(std::abs(bx-ax), std::abs(by-ay))); for (int k = 0; k <= n; k++) { const double u = double(k)/n; G.fill(int(std::round(ax+(bx-ax)*u)), int(std::round(ay+(by-ay)*u+(l.s == 2 ? 0 : 14)*4*u*(1-u)*.5)), 1, 1, 0xf0f8ff, 220); } const R& r = G.get("bobber"); G.draw(r, bx-2, by-3, r.w, r.h); }
   // a second, thinner layer of water covers whoever swims
-  if (!worldsOpen) for (int j = std::max(0, fdiv(cy)); j <= std::min(WH-1, fdiv(cy+H)); j++) for (int i = std::max(0, fdiv(cx)); i <= std::min(WW-1, fdiv(cx+W)); i++) if (tiles[j*WW+i] == WATER) { G.alpha(95); G.draw(G.get("water_"+std::to_string(int(at(i, j-1) != WATER))+"_"+std::to_string(int(now*4)%4)), i*T-cx, j*T-cy, T, T); G.alpha(255); }
+  if (!titleOpen && !loginUi.open && !worldsOpen) for (int j = std::max(0, fdiv(cy)); j <= std::min(WH-1, fdiv(cy+H)); j++) for (int i = std::max(0, fdiv(cx)); i <= std::min(WW-1, fdiv(cx+W)); i++) if (tiles[j*WW+i] == WATER) { G.alpha(95); G.draw(G.get("water_"+std::to_string(int(at(i, j-1) != WATER))+"_"+std::to_string(int(now*4)%4)), i*T-cx, j*T-cy, T, T); G.alpha(255); }
   for (auto& f : fly) if (Entity* o = who(f.who)) { double q = f.t*f.t; drawDrop(f.d, f.d.x+(o->x-f.d.x)*q-cx, f.d.y+(o->y-16-f.d.y)*q-cy); }
   for (auto& b : bits) G.fill(int(std::round(b.x))-cx, int(std::round(b.y))-cy, b.s, b.s, b.c);
   for (auto& s : sparks) { double q = s.t/s.l; if (q < .88 || int(s.t*30)%2) { if (s.z == 3) { G.col(0xd8f4ff, 200); R d{int(s.x+sin(s.t*9)*2)-cx, int(s.y)-cy, 3, 3}; SDL_RenderDrawRect(G.r, &d); continue; } const R& r = G.get("star_"+std::to_string(std::min(2, s.z+(q > .45)+(q > .75)))); G.draw(r, int(std::round(s.x-r.w/2.))-cx, int(std::round(s.y-r.h/2.))-cy, r.w, r.h); } }
@@ -445,20 +500,64 @@ static bool over(const R& r) { return mouse.inside && in(r, mouse.x, mouse.y); }
 static bool pressing(const R& r) { hot.push_back(r); return mouse.down && !mouse.world && same(mouse.owner, r); }
 static std::map<string, R> spots;   // where named buttons were drawn, for the self check
 static bool click(const R& r) { hot.push_back(r); return mouse.up && same(mouse.owner, r) && in(r, mouse.x, mouse.y); }
-static void typing() { bool on = chatOpen || worldsOpen || form.open || acnt.open; if (on && !SDL_IsTextInputActive()) SDL_StartTextInput(); if (!on && SDL_IsTextInputActive()) SDL_StopTextInput(); }
-static void openChat(bool v) { chatOpen = v; typed.clear(); logY = 0; keys.clear(); typing(); }
-static void showLobby() { if (worldsOpen) return; { worldsOpen = true; typed = conf["lastw"].s.empty() ? "START" : conf["lastw"].s; } chatOpen = store = dlg.open = form.open = drawer = false; amt.item = 0; snd.music(0, 0, 0); keys.clear(); typing(); }
+static bool kbdOpen() {
+#if defined(__APPLE__) && TARGET_OS_IPHONE
+  return underlands_ios_kbd_visible() != 0;
+#else
+  return SDL_IsTextInputActive() == SDL_TRUE;
+#endif
+}
+static void setKbd(bool on) {
+#if defined(__APPLE__) && TARGET_OS_IPHONE
+  underlands_ios_set_kbd(win, on ? 1 : 0);
+#else
+  if (on && !SDL_IsTextInputActive()) SDL_StartTextInput();
+  if (!on && SDL_IsTextInputActive()) SDL_StopTextInput();
+#endif
+}
+static void typing() {
+#if defined(__APPLE__) && TARGET_OS_IPHONE
+  const bool any = chatOpen || worldsOpen || form.open || acnt.open || loginUi.open;
+  if (!any) setKbd(false);
+#else
+  bool on = chatOpen || worldsOpen || form.open || acnt.open || loginUi.open;
+  setKbd(on);
+#endif
+}
+static void openChat(bool v) { chatOpen = v; typed.clear(); logY = 0; keys.clear();
+#if defined(__APPLE__) && TARGET_OS_IPHONE
+  setKbd(v);
+#else
+  typing();
+#endif
+}
+static void showLobby() { titleOpen = loginUi.open = false; if (worldsOpen) return; { worldsOpen = true; typed = conf["lastw"].s.empty() ? "START" : conf["lastw"].s; } chatOpen = store = dlg.open = form.open = drawer = false; amt.item = 0; snd.music(0, 0, 0); keys.clear(); fingers.clear(); fingerWorld = false;
+#if defined(__APPLE__) && TARGET_OS_IPHONE
+  setKbd(false);
+#else
+  typing();
+#endif
+}
 static void bought() { dlg.open = false; }
 static void enter(string n) { static const std::pair<const char*, const char*> TR[] = {{"İ","I"},{"ı","I"},{"Ş","S"},{"ş","S"},{"Ğ","G"},{"ğ","G"},{"Ü","U"},{"ü","U"},{"Ö","O"},{"ö","O"},{"Ç","C"},{"ç","C"}}; for (auto& [a, b] : TR) for (size_t p; (p = n.find(a)) != string::npos;) n.replace(p, strlen(a), b);
-  string o; for (char c : n) if (c != ' ') o += char(toupper((unsigned char)c)); if (o.empty() || o.size() > 16 || !std::all_of(o.begin(), o.end(), [](unsigned char c) { return isalnum(c) && c < 128; })) return toast("Use only letters and numbers"); goWorld = o; worldsOpen = false; typing(); send(J::obj({{"t","enter"}, {"w",o}})); }
+  string o; for (char c : n) if (c != ' ') o += char(toupper((unsigned char)c)); if (o.empty() || o.size() > 16 || !std::all_of(o.begin(), o.end(), [](unsigned char c) { return isalnum(c) && c < 128; })) return toast("Use only letters and numbers"); goWorld = o; worldsOpen = false; setKbd(false); send(J::obj({{"t","enter"}, {"w",o}})); }
 static double lobbyT = 0;
 static void leaveWorld() { cameFrom = worldName; goWorld.clear(); worldName.clear(); ready = false; send(J::obj({{"t","exit"}})); }
-static void dialog(string title, string text, std::vector<Button> b, int icon = 0) { dlg.open = true; dlg.mixes = dlg.main = dlg.lock = dlg.me = false; dlg.y = 0; dlg.title = std::move(title); dlg.text = std::move(text); dlg.b = std::move(b); dlg.icon = icon; }
+static void dialog(string title, string text, std::vector<Button> b, int icon = 0) {
+#if defined(__APPLE__) && TARGET_OS_IPHONE
+  setKbd(false);
+#endif
+  dlg.open = true; dlg.mixes = dlg.main = dlg.lock = dlg.me = false; dlg.y = 0; dlg.title = std::move(title); dlg.text = std::move(text); dlg.b = std::move(b); dlg.icon = icon; }
 static void shut() { dlg.open = false; }
+static void openWorldClearDialog() {
+  if (dlg.open) return;
+  mouse.down = mouse.world = false; fingerWorld = false;
+  dialog("World Clearer", "Clear every block, wall, water, lava and tree in "+worldName+"? Bedrock, Locks and your Main Door will stay.", {{"Clear World!", [] { shut(); send(J::obj({{"t","clearworld"}})); }, true}, {"Cancel", shut}}, WORLD_CLEARER);
+}
 static void named(const string& s) { namedS = s; namedT = 1.5; }
 static bool serverKnows();
-static void itemMenu(int n) { int b_id = isSeed(n) ? n-SEED : n; string info = itemInfo(b_id), wear = itemWear(b_id); string s = isGear(n) || isFish(n) ? isFish(n) ? info+" Sells for "+std::to_string(itemGem(n))+" gems." : info+" Rarity: "+std::to_string(itemRare(b_id))+"." : isSeed(n) ? "Plant it on top of a block. Grows in "+clockS(itemGrow(b_id))+". Plant a different seed on the growing tree to splice them." : std::to_string(itemHp(b_id))+" hits to break"+(itemLock(b_id) || n == ATM || itemDecor(b_id) ? ". "+info : ", drops up to "+std::to_string(itemGem(b_id))+" gems."+(n == LAVA ? " Burns on touch." : itemBg(b_id) ? " Goes in the background." : ""));
-  std::vector<Button> b; if (isFish(n)) { const int c = inv.count(n) ? inv[n] : 0; auto sell = [n](int k) { shut(); if (serverKnows()) send(J::obj({{"t","sell"}, {"item",n}, {"n",k}})); }; b.push_back({"Sell One", [sell] { sell(1); }}); if (c > 1) b.push_back({"Sell All ("+money(c*itemGem(n))+" gems)", [sell, c] { sell(c); }, true}); } if (isGear(n)) b.push_back({pl.worn(wear.c_str()) == n ? "Take Off" : "Wear", [n] { shut(); send(J::obj({{"t","wear"}, {"item",n}})); }}); b.push_back({"OK", shut}); dialog(itemName(n), s, b, n); }
+static void itemMenu(int n) { int b_id = isSeed(n) ? n-SEED : n; string info = itemInfo(b_id), wear = itemWear(b_id); string s = isGear(n) || isFish(n) ? isFish(n) ? info+" Sells for "+std::to_string(itemGem(n))+" gems." : info+" Rarity: "+std::to_string(itemRare(b_id))+"." : isSeed(n) ? "Plant it on top of a block. Grows in "+clockS(itemGrow(b_id))+". Plant a different seed on the growing tree to splice them." : isSpecialTool(b_id) ? info+" Rarity: "+std::to_string(itemRare(b_id))+"." : std::to_string(itemHp(b_id))+" hits to break"+(itemLock(b_id) || n == ATM || itemDecor(b_id) ? ". "+info : ", drops up to "+std::to_string(itemGem(b_id))+" gems."+(n == LAVA ? " Burns on touch." : itemBg(b_id) ? " Goes in the background." : ""));
+  std::vector<Button> b; if (n == WORLD_CLEARER) b.push_back({"Use Now", [] { shut(); openWorldClearDialog(); }, true}); if (isFish(n)) { const int c = inv.count(n) ? inv[n] : 0; auto sell = [n](int k) { shut(); if (serverKnows()) send(J::obj({{"t","sell"}, {"item",n}, {"n",k}})); }; b.push_back({"Sell One", [sell] { sell(1); }}); if (c > 1) b.push_back({"Sell All ("+money(c*itemGem(n))+" gems)", [sell, c] { sell(c); }, true}); } if (isGear(n)) b.push_back({pl.worn(wear.c_str()) == n ? "Take Off" : "Wear", [n] { shut(); send(J::obj({{"t","wear"}, {"item",n}})); }}); b.push_back({"OK", shut}); dialog(itemName(n), s, b, n); }
 static void peopleMenu() { string s = owner.empty() ? "" : "Owner: "+owner+". "; s += "Here now: "+pl.name+" (you)"; for (auto& o : others) s += ", "+o.second.name; dialog(worldName, s, {{"Close", shut}}); }
 static void openStore() { store = true; storeY = 0; shelf.clear(); picked.clear(); shut(); keys.clear(); }
 static string money(int n) { string s = std::to_string(n); for (int i = int(s.size())-3; i > 0; i -= 3) s.insert(i, ","); return s; }
@@ -474,7 +573,12 @@ static void tradeMsg(const J& m) {
   if (m["s"].t == J::Str) { const int id = m["id"].i(); sfx("chat"); return dialog("Trade Request", m["name"].s+" wants to trade with you.", {{"Accept", [id] { shut(); deals("ask", J::obj({{"id",id}})); }, true}, {"Decline", [id] { shut(); deals("no", J::obj({{"id",id}})); }}}); }
   const int was = deal.s, v = m["v"].i(); deal.s = m["s"].i(); if (!deal.s) { amt.item = 0; drawer = false; return; } if (!was) { store = chatOpen = form.open = false; drawer = true; amt.item = 0; keys.clear(); shut(); typing(); sfx("pick"); } if (v != deal.v || !was) deal.wait = .8; if (deal.s == 2) amt.item = 0;
   deal.v = v; deal.id = m["id"].i(); deal.name = m["name"].s; for (int k : {0, 1}) { const J& q = m[k ? "you" : "me"]; deal.items[k].clear(); for (auto& [i, n] : q["items"].o) if (clientIsItem(atoi(i.c_str()))) deal.items[k][atoi(i.c_str())] = n.i(); deal.ok[k] = q["ok"].yes(); } }
-static void mainMenu() { dialog(worldName, "", {{"Exit World", [] { shut(); leaveWorld(); }}, {"Shop", openStore}, {"Respawn", [] { shut(); die(); }}, {"Back", shut}}); dlg.main = true; }
+static void mainMenu() {
+  std::vector<Button> b = {{"Exit World", [] { shut(); leaveWorld(); }}, {"Shop", openStore}, {"Respawn", [] { shut(); die(); }}};
+  if (!local && hasAccounts && !steam.on && account.empty()) b.push_back({"Register", [] { shut(); openAcct(true); }, true});
+  b.push_back({"Back", shut});
+  dialog(worldName, "", std::move(b)); dlg.main = true;
+}
 static void mixMenu() { dialog("Splicing", "", {{"Close", shut}}); dlg.mixes = true; }
 static J spotJ(const char* t, int key) { return J::obj({{"t",t}, {"i",key%WW}, {"j",key/WW}}); }
 static void fitMsg(const J& m) {
@@ -506,13 +610,13 @@ static void drawCell(int n, int x, int y, int cnt, bool on, bool check, bool dim
 static R bagArea{}; static int hudChatBottom = 0;
 // quick bar, and the scrollable inventory drawer below it with its four buttons
 static void drawBag() {
-  const int P = G.P, f = G.small(), c = 21*P, m = 4*P, now = holding(); for (int& q : quick) if (q > 0 && !inv.count(q)) q = 0;
+  const int P = G.P, f = G.small(), c = 21*P, m = 4*P, bottomM = std::max(m, safeB), now = holding(); for (int& q : quick) if (q > 0 && !inv.count(q)) q = 0;
   for (int k = 1; k < 4; k++) if (!quick[k]) for (int n : order) if (n && std::find(quick, quick+NQUICK, n) == quick+NQUICK) { quick[k] = n; break; }
-  const int qSlots = VW >= NQUICK*c+14*P ? NQUICK : 4;
-  int hy = VH-c-9*P; const bool tight = VW < qSlots*c+4*36*P+30*P;
+  const int qSlots = (VW-safeL-safeR) >= NQUICK*c+14*P ? NQUICK : 4;
+  int hy = VH-c-5*P-bottomM; const bool tight = (VW-safeL-safeR) < qSlots*c+4*36*P+30*P;
   if (drawer) { std::vector<int> I{QFIST, QWRENCH}; for (int n : order) if (n) I.push_back(n);
-    const int side = 56*P, cols = std::clamp((VW-2*m-side-19*P)/c, 4, 10), rows = std::clamp((VH*34/100-9*P)/c, 2, 3);
-    const int w = cols*c+18*P, h = rows*c+9*P, x = (VW-w-side-2*P)/2, y = VH-h-m, total = std::max(rows, (int(I.size())+cols-1)/cols)*c, far = std::max(0, total-rows*c);
+    const int side = 56*P, cols = std::clamp((VW-safeL-safeR-2*m-side-19*P)/c, 4, 10), maxRows = (VH-bottomM) < 250*P ? 2 : 3, rows = std::clamp(((VH-bottomM)*34/100-9*P)/c, 2, maxRows);
+    const int w = cols*c+18*P, h = rows*c+9*P, x = safeL+(VW-safeL-safeR-w-side-2*P)/2, y = VH-h-bottomM, total = std::max(rows, (int(I.size())+cols-1)/cols)*c, far = std::max(0, total-rows*c);
     R box{x, y, w, h}, area{x+5*P, y+5*P, cols*c, rows*c}, bar{x+w-11*P, area.y, 7*P, area.h}, barHit{bar.x-3*P, bar.y, bar.w+6*P, bar.h};
     R sb{x+w+2*P, y, side, std::min(h, 110*P)};
     hy = y-c-10*P; hot.push_back(box); G.panel("panel", box); bagArea = area;
@@ -562,28 +666,39 @@ static int gemCount(int right, int y, double dt, bool pill = true) {
   G.draw(g, right-17*P-z, y-z, 17*P+2*z, 15*P+2*z); G.text(s, right-20*P-tw, y+8*P-7*f/2, f); return w;
 }
 static void drawHud(double dt) {
-  const int P = G.P, f = G.small(), m = 6*P, btn = 22*P, zm = 19*P; const bool block = deal.s != 0; if (namedT > 0) namedT -= dt; hudChatBottom = 0;
+  const int P = G.P, f = G.small(), m = 6*P, padL = std::max(m, safeL+P), padR = std::max(m, safeR+P), padB = std::max(m, safeB), btn = 22*P, zm = 19*P; const bool block = deal.s != 0; if (namedT > 0) namedT -= dt; hudChatBottom = 0;
   if (!block) {
-    const int listX = VW-m-btn, chatX = listX-btn-4*P;
+    const int listX = VW-padR-btn, chatX = listX-btn-4*P;
     if (hudButton("ui_list", "ui_list", {listX, m, btn, btn})) dlg.open ? shut() : mainMenu();
     if (hudButton("ui_bubble", "ui_bubble", {chatX, m, btn, btn}, chatOpen ? "blue" : "panel")) openChat(!chatOpen);
-    int gemW = 66*P; { const string s = money(gems); const int gf = Gfx::width(s, P) > 52*P ? f : P; gemW = std::max(66*P, Gfx::width(s, gf)+30*P); R r{VW-m-gemW, m+btn+3*P, gemW, 20*P}; if (click(r)) openStore(); gemCount(VW-m, r.y, dt, true); }
+    int gemW = 66*P; { const string s = money(gems); const int gf = Gfx::width(s, P) > 52*P ? f : P; gemW = std::max(66*P, Gfx::width(s, gf)+30*P); R r{VW-padR-gemW, m+btn+3*P, gemW, 20*P}; if (click(r)) openStore(); gemCount(VW-padR, r.y, dt, true); }
     const int zy = m+btn+26*P;
-    G.alpha(goal >= zMax ? 90 : 225); if (hudButton("ui_zoomIn", "ui_zoomIn", {VW-m-2*zm-3*P, zy, zm, zm})) setZoom(goal+1);
-    G.alpha(goal <= zMin ? 90 : 225); if (hudButton("ui_zoomOut", "ui_zoomOut", {VW-m-zm, zy, zm, zm})) setZoom(goal-1);
+    G.alpha(goal >= zMax ? 90 : 225); if (hudButton("ui_zoomIn", "ui_zoomIn", {VW-padR-2*zm-3*P, zy, zm, zm})) setZoom(goal+1);
+    G.alpha(goal <= zMin ? 90 : 225); if (hudButton("ui_zoomOut", "ui_zoomOut", {VW-padR-zm, zy, zm, zm})) setZoom(goal-1);
     G.alpha(255);
-    if (!local && ws.st != net::Client::Open) G.text("Connecting", m, VH-60*P, f, 0xf4c020);   // only when something is wrong
+    if (!local && ws.st != net::Client::Open) G.text("Connecting", padL, VH-60*P-padB, f, 0xf4c020);   // only when something is wrong
     // message box along the top, pulled open by the tab below it
-    const int rightW = std::max(70*P, gemW+4*P), lw = std::max(90*P, VW-rightW-2*m-4*P), lh = 12*f, x = m; struct Row { string s; int who; bool sys, me; string time; }; std::vector<Row> rows; double fresh = 0; const int tw = chatOpen && lw > 180*P ? 40*P : 0; const size_t from = chatOpen || logs.size() < 4 ? 0 : logs.size()-4;
+    const int rightW = std::max(70*P, gemW+4*P), lw = std::max(90*P, VW-padL-padR-rightW-4*P), lh = 12*f, x = padL; struct Row { string s; int who; bool sys, me; string time; }; std::vector<Row> rows; double fresh = 0; const int tw = chatOpen && lw > 180*P ? 40*P : 0; const size_t from = chatOpen || logs.size() < 4 ? 0 : logs.size()-4;
     for (size_t i = 0; i < logs.size(); i++) { auto& l = logs[i]; l.age += dt; if (i < from || (!chatOpen && l.age > 8)) continue; fresh = std::max(fresh, 8-l.age); string h = l.who.empty() ? "" : "<"+l.who+"> "; auto w = Gfx::wrap(h+l.s, lw-14*P-tw, f); for (size_t k = 0; k < w.size(); k++) rows.push_back({w[k], k ? 0 : int(h.size()), l.who.empty(), l.me, k ? "" : l.time}); }
     int bottom = 0; if (chatOpen || !rows.empty()) { const int room = chatOpen ? std::max(4, (std::min(150*P, VH*42/100)-34*P)/lh) : 4, n = chatOpen ? room : std::min(room, int(rows.size())); int skip = std::max(0, int(rows.size())-n); R box{x, 3*P, lw, n*lh+9*P+(chatOpen ? 23*P : 0)}; const int a = chatOpen ? 255 : int(255*std::clamp(fresh*2, 0., 1.));
       if (chatOpen) { hot.push_back(box); if (over(box) && (mouse.wheel || std::fabs(mouse.wheelF) > 1e-4)) { const double step = std::fabs(mouse.wheelF) > 1e-4 ? mouse.wheelF : double(mouse.wheel); logY += int(std::lround(step)); mouse.wheel = 0; mouse.wheelF = 0; } logY = std::clamp(logY, 0, skip); skip -= logY; } G.alpha(a); G.panel("panel", box); G.alpha(255); int y = box.y+6*P;
       for (int i = skip; i < int(rows.size()) && i < skip+n; i++, y += lh) { auto& q = rows[i]; string head = q.s.substr(0, std::min<size_t>(q.who, q.s.size())), rest = q.s.substr(head.size()); const int tx = x+7*P; G.text(head, tx, y, f, q.me ? 0xffd76a : 0x9ce0ff, 0x10161c, a); G.text(rest, tx+Gfx::width(head, f), y, f, q.sys ? 0xf8e8b0 : 0xffffff, 0x10161c, a); if (tw && !q.time.empty()) G.text(q.time, x+lw-7*P-Gfx::width(q.time, f), y, f, 0xa8d0e0); }
-      if (chatOpen) { const int iy = box.y+box.h-25*P; R in{x+5*P, iy, lw-58*P, 19*P}, go{x+lw-50*P, iy, 45*P, 19*P}; click(in); G.panel("field", in); string s = typed; while (Gfx::width(s, f) > in.w-12*P) { size_t i = 0; ::next(s, i); s.erase(0, i); } G.text(typed.empty() ? "Type a message" : s, in.x+6*P, in.y+(in.h-7*f)/2, f, typed.empty() ? 0x8fb8c8 : 0xffffff); if (SDL_GetTicks64()/500%2) G.fill(in.x+6*P+(typed.empty() ? -2*f : Gfx::width(s, f)), in.y+5*P, f, in.h-10*P, 0xffffff); if (textButton(go, "Send", "blue", 0x143848, f)) { SDL_Event e{}; e.type = SDL_KEYDOWN; e.key.keysym.sym = SDLK_RETURN; SDL_PushEvent(&e); } }
+      if (chatOpen) { const int iy = box.y+box.h-25*P;
+#if defined(__APPLE__) && TARGET_OS_IPHONE
+        const int kbW = 36*P; R in{x+5*P, iy, lw-58*P-kbW-3*P, 19*P}, kb{x+lw-53*P-kbW, iy, kbW, 19*P}, go{x+lw-50*P, iy, 45*P, 19*P};
+        if (click(in)) setKbd(true);
+#else
+        R in{x+5*P, iy, lw-58*P, 19*P}, go{x+lw-50*P, iy, 45*P, 19*P}; click(in);
+#endif
+        G.panel("field", in); string s = typed; while (Gfx::width(s, f) > in.w-12*P) { size_t i = 0; ::next(s, i); s.erase(0, i); } G.text(typed.empty() ? "Type a message" : s, in.x+6*P, in.y+(in.h-7*f)/2, f, typed.empty() ? 0x8fb8c8 : 0xffffff); if (SDL_GetTicks64()/500%2) G.fill(in.x+6*P+(typed.empty() ? -2*f : Gfx::width(s, f)), in.y+5*P, f, in.h-10*P, 0xffffff);
+#if defined(__APPLE__) && TARGET_OS_IPHONE
+        if (textButton(kb, kbdOpen() ? "Hide" : "KB", kbdOpen() ? "red" : "panel", 0x101820, f)) setKbd(!kbdOpen());
+#endif
+        if (textButton(go, "Send", "blue", 0x143848, f)) { SDL_Event e{}; e.type = SDL_KEYDOWN; e.key.keysym.sym = SDLK_RETURN; SDL_PushEvent(&e); } }
       bottom = box.y+box.h-2*P; if (!chatOpen) bottom = int(bottom*std::clamp(fresh*2, 0., 1.)); }
     { const R& s = G.get("ui_handle"); R r{x+(lw-s.w*P)/2, bottom, s.w*P, 7*P}; spots["logHandle"] = r; if (click(r)) openChat(!chatOpen); G.panel("blue", r); hudChatBottom = r.y+r.h; }
     // on-screen controls; they make room for the inventory on narrow windows
-    const int b = 34*P, py = VH-m-b, need = std::min(VW-8*P, 10*21*P+75*P); if (!drawer || VW-need > 4*b+34*P) { auto pad = [&](const char* n, int px) { R r{px, py, b, b}; bool on = pressing(r); G.alpha(on ? 255 : 200); G.panel(on ? "blue" : "panel", r); const R& s = G.get(string("ui_")+n); const int k = P*3/2; G.draw(s, px+(b-s.w*k)/2, py+(b-s.h*k)/2+(on ? P : 0), s.w*k, s.h*k); G.alpha(255); return on && over(r); }; pads.left = pad("aLeft", m); pads.right = pad("aRight", m+b+4*P); pads.up = pad("aUp", VW-m-2*b-4*P); pads.fist = pad("iFist", VW-m-b); } else pads.clear(); }
+    const int b = 34*P, py = VH-padB-b, need = std::min(VW-safeL-safeR-8*P, 10*21*P+75*P); if (!drawer || (VW-safeL-safeR)-need > 4*b+34*P) { auto pad = [&](const char* n, int px) { R r{px, py, b, b}; bool p = pressing(r), ft = fingerIn(r), on = p || ft; G.alpha(on ? 255 : 200); G.panel(on ? "blue" : "panel", r); const R& s = G.get(string("ui_")+n); const int k = P*3/2; G.draw(s, px+(b-s.w*k)/2, py+(b-s.h*k)/2+(on ? P : 0), s.w*k, s.h*k); G.alpha(255); return ft || (p && over(r)); }; pads.left = pad("aLeft", padL); pads.right = pad("aRight", padL+b+4*P); pads.up = pad("aUp", VW-padR-2*b-4*P); pads.fist = pad("iFist", VW-padR-b); } else pads.clear(); }
   else pads.clear();
   drawBag();
   // growth timer: tree under the mouse, else the one you stand in (or ATM timer)
@@ -596,8 +711,8 @@ static bool onShelf(const COffer& o) { return o.cat == shelf; }
 static string dollars(int c) { char b[24]; snprintf(b, 24, "$%d.%02d", c/100, c%100); return b; }
 static void banner(const string& s, const R& r, unsigned c, unsigned line, bool mid = true) { const int P = G.P; for (int f : {2*P, std::max(1, P*3/2), P, G.small()}) { auto w = Gfx::wrap(s, r.w, f); int wide = 0; for (auto& l : w) wide = std::max(wide, Gfx::width(l, f)); if ((w.size() > 2 || wide > r.w || int(w.size())*10*f > r.h) && f != G.small()) continue; int y = r.y+(mid ? (r.h-int(w.size())*10*f)/2 : 0)+f; for (auto& l : w) { if (mid) { G.center(l, r.x+r.w/2, y+f, f, line, line); G.center(l, r.x+r.w/2, y, f, c, line); } else { G.text(l, r.x, y+f, f, line, line); G.text(l, r.x, y, f, c, line); } y += 10*f; } return; } }
 static void drawStore(double dt) {
-  const int P = G.P, f = G.small(), m = 6*P, side = 62*P, gap = 5*P; hot.push_back({0,0,VW,VH}); G.fill(0, 0, VW, VH, 0x5cbce0, 200); storeCards.clear();
-  const R box{m, 12*P, VW-side-3*m, std::max(110*P, (VH-12*P)*68/100)}, note{m, box.y+box.h+m, box.w, VH-box.y-box.h-2*m}; const COffer* sel = nullptr; for (auto& o : offers()) if (o.id == picked) sel = &o;
+  const int P = G.P, f = G.small(), m = 6*P, padL = std::max(m, safeL+P), padR = std::max(m, safeR+P), padB = std::max(m, safeB), side = 62*P, gap = 5*P; hot.push_back({0,0,VW,VH}); G.fill(0, 0, VW, VH, 0x5cbce0, 200); storeCards.clear();
+  const R box{padL, 12*P, VW-padL-padR-side-m, std::max(110*P, (VH-padB-12*P)*68/100)}, note{padL, box.y+box.h+m, box.w, VH-box.y-box.h-m-padB}; const COffer* sel = nullptr; for (auto& o : offers()) if (o.id == picked) sel = &o;
   // cards, two to a row like shop windows
   auto pcs = [](const COffer& o) { return o.all.size()+(o.seeds > 0) > 1 ? std::to_string(o.all.size()+(o.seeds > 0))+" kinds" : (o.item ? o.count : o.seeds) > 1 ? std::to_string(o.item ? o.count : o.seeds)+" pcs" : string(); }; auto pics = [](const COffer& o) { auto v = o.all; if (o.seeds || v.empty()) v.push_back(SEED+8); return v; };
   struct Card { string id, title, sub; int look; std::vector<int> art; const COffer* o; }; std::vector<Card> L; auto art = [](const string& s) { std::vector<int> v; auto was = shelf; shelf = s; for (auto& o : offers()) if (onShelf(o)) v.push_back(o.cents ? GEM : o.item ? o.item : SEED+8); shelf = was; return v; }; auto look = [](const COffer& o) { return o.gold ? 0 : o.cat == "one" ? 1 : 2; };
@@ -629,7 +744,7 @@ static void drawStore(double dt) {
     else { T.push_back({"Welcome to the Bonk Worlds Store!", 0xffe45c}); T.push_back({"Tap an item to learn more about it.", 0xffffff}); for (auto& o : offers()) if (o.star) { T.push_back({"FEATURED: "+o.title+". "+o.info, 0x90ff78}); break; } }
     int y = note.y+7*P; SDL_RenderSetClipRect(G.r, &note); for (auto& t : T) { for (auto& l : Gfx::wrap(t.s, note.w-16*P, f)) { G.text(l, note.x+8*P, y, f, t.c); y += 12*f; } y += 2*f; } SDL_RenderSetClipRect(G.r, nullptr); }
   // right side: menu, chat, gems, Buy, Back
-  const int rx = VW-m-side, btn = 22*P; if (hudButton("ui_list", "ui_list", {VW-m-btn, m, btn, btn})) { store = false; mainMenu(); } if (hudButton("ui_bubble", "ui_bubble", {VW-m-2*btn-4*P, m, btn, btn}, "panel")) { store = false; openChat(true); } gemCount(VW-m, m+btn+4*P, dt, true);
+  const int rx = VW-padR-side, btn = 22*P; if (hudButton("ui_list", "ui_list", {VW-padR-btn, m, btn, btn})) { store = false; mainMenu(); } if (hudButton("ui_bubble", "ui_bubble", {VW-padR-2*btn-4*P, m, btn, btn}, "panel")) { store = false; openChat(true); } gemCount(VW-padR, m+btn+4*P, dt, true);
   if (!mouse.down) { storeDragActive = false; storeDragging = false; }
   const bool own = sel && sel->gear() && inv.count(sel->item), able = sel && !own && gems >= sel->price; storeBuy = {rx, note.y, side, std::min(28*P, (note.h-gap)/2)}; storeBack = {rx, storeBuy.y+storeBuy.h+gap, side, storeBuy.h};
   if (picked == "?ad" && adPay) { if (textButton(storeBuy, "Watch", "green", 0x0c3408, f)) { const string at = string(useTls ? "https://" : "http://")+host+(port == (useTls ? "443" : "80") ? "" : ":"+port)+"/ads?u="+adId; toast(SDL_OpenURL(at.c_str()) == 0 ? "The video opened in your browser" : "Could not open the browser"); } }
@@ -655,9 +770,185 @@ static void drawAmt() {
   const int bb = (pw-19*P)/2; if (textButton({x, y, bb, 19*P}, amt.what == amt.TRASH ? "Recycle" : amt.what == amt.DROP ? "Drop" : "Add", amt.what == amt.TRASH ? "red" : "green", amt.what == amt.TRASH ? 0x3c0408 : 0x0c3010, f)) return sendAmt(); if (textButton({x+bb+3*P, y, bb, 19*P}, "Close", "blue", 0x143848, f)) amt.item = 0; }
 static void saveForm() { J q = spotJ("gate", form.key); q.set("label", form.f[0]); q.set("id", form.f[1]); q.set("to", form.f[2]); q.set("open", form.pub); form.open = false; typing(); send(q); toast("Door updated"); }
 static void drawForm() {
-  const int P = G.P, f = G.small(), pw = std::min(210*P, VW-10*P), iw = pw-18*P; auto how = Gfx::wrap("For a door in this world, type its ID. For another world, type WORLD: or WORLD:ID.", iw, f); const int h = 24*P+3*32*P+int(how.size())*12*f+4*P+2*22*P+8*P; R r{(VW-pw)/2, std::max(2*P, (VH-h)/2), pw, h}; hot.push_back({0,0,VW,VH}); G.panel("panel", r); const int x = r.x+9*P; int y = r.y+8*P; icon(ENTRANCE, x, y-2*P, 16*P); G.text("Entrance Door", x+21*P, y+3*P, P); y += 19*P;
-  const char* L[] = {"Label", "Door ID", "Destination"}; for (int i = 0; i < 3; i++) { G.text(L[i], x, y, f, 0xf8e8b0); y += 10*P; R in{x, y, iw, 18*P}; spots["form"+std::to_string(i)] = in; if (click(in)) form.cur = i; G.panel("field", in); string s = form.f[i]; while (Gfx::width(s, f) > iw-12*P) { size_t k = 0; ::next(s, k); s.erase(0, k); } G.text(s, x+6*P, y+9*P-7*f/2, f); if (i == form.cur && SDL_GetTicks64()/500%2) G.fill(x+6*P+Gfx::width(s, f), y+4*P, f, 10*P, 0xffffff); y += 22*P; }
+  const int P = G.P, f = G.small(), pw = std::min(210*P, VW-10*P), iw = pw-18*P; auto how = Gfx::wrap("For a door in this world, type its ID. For another world, type WORLD: or WORLD:ID.", iw, f); const int h = 24*P+3*32*P+int(how.size())*12*f+4*P+2*22*P+8*P;
+  const int ry = kbdOpen() ? 2*P : std::max(2*P, (VH-h)/2);
+  R r{(VW-pw)/2, ry, pw, h}; hot.push_back({0,0,VW,VH}); G.panel("panel", r); const int x = r.x+9*P; int y = r.y+8*P; icon(ENTRANCE, x, y-2*P, 16*P); G.text("Entrance Door", x+21*P, y+3*P, P);
+#if defined(__APPLE__) && TARGET_OS_IPHONE
+  if (textButton({x+iw-50*P, y-2*P, 50*P, 16*P}, kbdOpen() ? "Hide KB" : "Keyboard", kbdOpen() ? "red" : "blue", kbdOpen() ? 0x3c0408 : 0x143848, f)) setKbd(!kbdOpen());
+#endif
+  y += 19*P;
+  const char* L[] = {"Label", "Door ID", "Destination"}; for (int i = 0; i < 3; i++) { G.text(L[i], x, y, f, 0xf8e8b0); y += 10*P; R in{x, y, iw, 18*P}; spots["form"+std::to_string(i)] = in; if (click(in)) { form.cur = i; setKbd(true); } G.panel("field", in); string s = form.f[i]; while (Gfx::width(s, f) > iw-12*P) { size_t k = 0; ::next(s, k); s.erase(0, k); } G.text(s, x+6*P, y+9*P-7*f/2, f); if (i == form.cur && SDL_GetTicks64()/500%2) G.fill(x+6*P+Gfx::width(s, f), y+4*P, f, 10*P, 0xffffff); y += 22*P; }
   for (auto& l : how) { G.text(l, x, y, f, 0xc4e8f8); y += 12*f; } y += 3*P; if (textButton({x, y, iw, 18*P}, form.pub ? "Open to everyone" : "Only for people on the lock", form.pub ? "green" : "red", form.pub ? 0x0c3010 : 0x3c0408, f)) form.pub = !form.pub; y += 21*P; const int bb = (iw-3*P)/2; if (textButton({x, y, bb, 19*P}, "Save", "blue", 0x143848, f)) return saveForm(); if (textButton({x+bb+3*P, y, bb, 19*P}, "Close", "blue", 0x143848, f)) { form.open = false; typing(); } }
+static void openOptions() {
+  std::vector<Button> b = {
+    {snd.mute ? "Sound: Off" : "Sound: On", [] { snd.mute = !snd.mute; conf.set("mute", snd.mute); saveConf(); shut(); openOptions(); }},
+    {pl.flag == "az" ? "Flag: Azerbaijan (AZ)" : "Flag: Turkey (TR)", [] { pl.flag = pl.flag == "tr" ? "az" : "tr"; conf.set("flag", pl.flag); saveConf(); if (local || ws.st == net::Client::Open) send(J::obj({{"t","flag"}, {"flag",pl.flag}})); shut(); openOptions(); }},
+  };
+#if !(defined(__APPLE__) && TARGET_OS_IPHONE)
+  b.push_back({(SDL_GetWindowFlags(win)&SDL_WINDOW_FULLSCREEN_DESKTOP) ? "Windowed Mode" : "Fullscreen Mode", [] { SDL_SetWindowFullscreen(win, SDL_GetWindowFlags(win)&SDL_WINDOW_FULLSCREEN_DESKTOP ? 0 : SDL_WINDOW_FULLSCREEN_DESKTOP); shut(); openOptions(); }});
+#endif
+  if (!account.empty() && !steam.on) b.push_back({"Log Out ("+account+")", [] { shut(); send(J::obj({{"t","logout"}, {"token",conf["token"].s}, {"session",conf["session"].s}})); conf.set("session", ""); conf.set("guest", true); saveConf(); }});
+  b.push_back({"Done", shut});
+  dialog("Options", "Adjust sound effects, flag badge and display settings.", std::move(b));
+}
+static void openAbout() {
+  dialog("About Bonk Worlds", "Bonk Worlds (Build "+std::to_string(UNDERLANDS_BUILD)+") - Build, splice seeds, unlock mythic gear, trade items and explore worlds with friends. Use WASD/Arrows or on-screen touch pads to move, punch to break blocks, and tap to place items.", {{"OK", shut}});
+}
+static void openLogin() {
+  titleOpen = false; loginUi.open = true; loginUi.err.clear(); loginUi.busy = 0; loginUi.pendingGuest = loginUi.pendingAuth = false;
+  loginUi.f[0] = conf["guestName"].s.empty() ? "Player" : conf["guestName"].s;
+  loginUi.f[1] = conf["acc"].s; loginUi.f[2].clear();
+  loginUi.useAcc = (!conf["session"].s.empty() || !account.empty()) && !conf["guest"].yes();
+  loginUi.cur = loginUi.useAcc ? (loginUi.f[1].empty() ? 1 : 2) : 0;
+#if defined(__APPLE__) && TARGET_OS_IPHONE
+  setKbd(false);
+#else
+  typing();
+#endif
+}
+static void connectLogin() {
+  if (loginUi.busy > secs()) return;
+  loginUi.err.clear();
+  if (!loginUi.useAcc) {
+    string gn = World::clean(loginUi.f[0], 16);
+    if (gn.empty()) gn = "Guest";
+    conf.set("guestName", gn); conf.set("guest", true); saveConf();
+    if (local) {
+      pl.name = gn; local->handle(1, J::obj({{"t","nick"}, {"name",gn}})); flushLocal();
+      loginUi.open = false; enteredGame = true; showLobby(); return;
+    }
+    if (!account.empty()) {
+      send(J::obj({{"t","logout"}, {"token",conf["token"].s}, {"session",conf["session"].s}}));
+      conf.set("session", ""); saveConf();
+      loginUi.pendingGuest = true; loginUi.busy = secs()+12; return;
+    }
+    if (ws.st == net::Client::Open) {
+      pl.name = gn; send(J::obj({{"t","nick"}, {"name",gn}}));
+      loginUi.open = false; enteredGame = true; showLobby(); return;
+    }
+    if (ws.st == net::Client::Closed) ws.start(host, port, useTls);
+    loginUi.pendingGuest = true; loginUi.busy = secs()+12; return;
+  }
+  const string &n = loginUi.f[1], &p = loginUi.f[2];
+  if (local) { loginUi.err = "Accounts require an online server. Uncheck to play offline."; return; }
+  if (!account.empty() && account == n && p.empty() && !conf["session"].s.empty()) {
+    loginUi.open = false; enteredGame = true; showLobby(); return;
+  }
+  if (n.size() < 3) { loginUi.err = "Account names have 3 to 16 characters"; sfx("no"); return; }
+  if (p.size() < 8) { loginUi.err = "Passwords have at least 8 characters"; sfx("no"); return; }
+  loginUi.busy = secs()+12;
+  if (ws.st == net::Client::Open) {
+    if (!hasAccounts) { loginUi.busy = 0; loginUi.err = "Server cannot verify accounts right now"; return; }
+    send(J::obj({{"t","login"}, {"name",n}, {"pass",p}}));
+  } else {
+    loginUi.pendingAuth = true;
+    if (ws.st == net::Client::Closed) ws.start(host, port, useTls);
+  }
+}
+static void loginKey(SDL_Keycode k, bool cmd) {
+  string& o = loginUi.f[loginUi.cur];
+  if (k == SDLK_ESCAPE) { loginUi.open = false; titleOpen = true; setKbd(false); }
+  else if (k == SDLK_TAB || k == SDLK_DOWN) {
+    if (loginUi.cur == 0) { loginUi.useAcc = true; loginUi.cur = 1; }
+    else if (loginUi.cur == 1) { loginUi.useAcc = true; loginUi.cur = 2; }
+    else loginUi.cur = 0;
+  } else if (k == SDLK_UP) {
+    if (loginUi.cur == 2) loginUi.cur = 1;
+    else if (loginUi.cur == 1) loginUi.cur = 0;
+    else { loginUi.useAcc = true; loginUi.cur = 2; }
+  } else if (k == SDLK_RETURN || k == SDLK_KP_ENTER) {
+    if (loginUi.useAcc && loginUi.cur == 1 && loginUi.f[2].empty()) loginUi.cur = 2;
+    else connectLogin();
+  } else if (k == SDLK_BACKSPACE) { while (!o.empty() && (o.back()&0xC0) == 0x80) o.pop_back(); if (!o.empty()) o.pop_back(); if (cmd) o.clear(); loginUi.err.clear(); }
+}
+static void loginText(const string& s) {
+  string& o = loginUi.f[loginUi.cur];
+  for (size_t i = 0; i < s.size();) {
+    string one; const unsigned c = ::next(s, i);
+    if (c < 32 || c == 127 || c == 0xFFFD || (loginUi.cur <= 1 && !(c < 128 && isalnum(int(c))))) continue;
+    utf8(one, c);
+    if (o.size()+one.size() <= (loginUi.cur == 2 ? 64u : 16u)) o += one;
+  }
+  loginUi.err.clear();
+}
+static void drawTitle() {
+  const int P = G.P, padL = std::max(8*P, safeL+P), padR = std::max(8*P, safeR+P);
+  hot.push_back({0,0,VW,VH});
+  int y = std::max(8*P, VH/10);
+  { const R& l = skySpr["logo"]; const int k = std::max(1, std::min((VW-padL-padR-12*P)/l.w, VH*29/100/l.h)); drawSkySpr(l, (VW-l.w*k)/2, y+int(sin(secs()*1.6)*P*1.2), k); y += l.h*k+12*P; }
+  const int bf = VW >= 240*P && VH >= 165*P ? P*3/2 : P;
+  const int w1 = std::min(148*P, VW-padL-padR-12*P), w2 = std::min(124*P, w1-14*P), w3 = std::min(112*P, w2-8*P);
+  const int bh = std::min(25*P, std::max(18*P, (VH-y-12*P)/4)), gap = std::min(6*P, std::max(3*P, bh/5));
+  if (textButton({(VW-w1)/2, y, w1, bh}, "Play Online", "blue", 0x103048, bf)) {
+    if (steam.on && !local) { titleOpen = false; enteredGame = true; showLobby(); }
+    else openLogin();
+  } y += bh+gap;
+  if (textButton({(VW-w2)/2, y, w2, bh}, "Options", "blue", 0x103048, bf)) openOptions();
+  y += bh+gap;
+  if (textButton({(VW-w3)/2, y, w3, bh}, "About", "blue", 0x103048, bf)) openAbout();
+}
+static void drawLogin() {
+  if (loginUi.busy > 0 && secs() >= loginUi.busy) {
+    loginUi.busy = 0; loginUi.pendingGuest = loginUi.pendingAuth = false;
+    loginUi.err = "Could not connect to server. Check connection or try again.";
+  }
+  const int P = G.P, f = G.small(), padL = std::max(10*P, safeL+P), padR = std::max(10*P, safeR+P), padB = std::max(8*P, safeB);
+  const int pw = std::min(340*P, VW-padL-padR), x0 = (VW-pw)/2, bf = pw >= 250*P ? P*3/2 : P;
+  const bool busy = loginUi.busy > secs();
+  hot.push_back({0,0,VW,VH});
+  G.fill(0, 0, VW, VH, 0x0b2d3f, 212);
+  int y = kbdOpen() ? 4*P : std::max(10*P, VH/10);
+#if defined(__APPLE__) && TARGET_OS_IPHONE
+  if (textButton({VW-padR-52*P, 5*P, 52*P, 15*P}, kbdOpen() ? "Hide KB" : "Keyboard", kbdOpen() ? "red" : "blue", kbdOpen() ? 0x3c0408 : 0x143848, f)) setKbd(!kbdOpen());
+#endif
+  auto drawField = [&](const string& id, int idx, const R& box, bool masked, bool activeCol) {
+    spots[id] = box;
+    if (click(box)) { if (idx >= 1) loginUi.useAcc = true; loginUi.cur = idx; setKbd(true); }
+    G.fill(box.x, box.y, box.w, box.h, loginUi.cur == idx && activeCol ? 0xa8e0f4 : activeCol ? 0x7098ac : 0x486070, activeCol ? 230 : 120);
+    G.fill(box.x+P, box.y+P, box.w-2*P, box.h-2*P, 0x0c2b3c, activeCol ? 225 : 155);
+    string s = masked ? string(loginUi.f[idx].size(), '*') : loginUi.f[idx];
+    while (Gfx::width(s, f) > box.w-10*P) s.erase(0, 1);
+    G.text(s, box.x+5*P, box.y+(box.h-7*f)/2, f, activeCol ? 0xffffff : 0x8ea8b8);
+    if (idx == loginUi.cur && activeCol && SDL_GetTicks64()/500%2)
+      G.fill(box.x+5*P+Gfx::width(s, f), box.y+4*P, f, box.h-8*P, 0xffffff);
+  };
+  const int gap = 12*P, leftW = (pw-gap)/2, rx = x0+leftW+gap, rightW = pw-leftW-gap;
+  const int fh = 18*P;
+  // Left column: Guest Name
+  { const int lw = Gfx::width("Name:", P)+4*P;
+    G.text("Name:", x0, y+(fh-7*P)/2, P, 0xffffff);
+    drawField("login0", 0, {x0+lw, y, std::max(54*P, leftW-lw), fh}, false, true); }
+  // Right column: Checkbox + Account + Password
+  { R chk{rx, y, 16*P, 16*P};
+    R chkRow{rx, y, rightW, 18*P};
+    spots["login_chk"] = chkRow;
+    if (click(chkRow)) { loginUi.useAcc = !loginUi.useAcc; loginUi.cur = loginUi.useAcc ? (loginUi.f[1].empty() ? 1 : 2) : 0; loginUi.err.clear(); }
+    G.fill(chk.x, chk.y, chk.w, chk.h, 0x70b8f0, 235);
+    G.fill(chk.x+P, chk.y+P, chk.w-2*P, chk.h-2*P, 0x0b2638, 240);
+    if (loginUi.useAcc) { const R& c = G.get("ui_check"); G.draw(c, chk.x+2*P, chk.y+2*P, chk.w-4*P, chk.h-4*P); }
+    const int tx = chk.x+chk.w+6*P, ty = y+(16*P-7*f)/2;
+    const string p1 = "I have an "; G.text(p1, tx, ty, f, 0xffffff); G.text("Account", tx+Gfx::width(p1, f), ty, f, 0xfff090);
+  }
+  int ry = y+22*P;
+  { const int lw = std::max(Gfx::width("Account:", f), Gfx::width("Password:", f))+5*P;
+    const int fw = std::max(54*P, rightW-lw);
+    G.text("Account:", rx+lw-Gfx::width("Account:", f)-4*P, ry+(fh-7*f)/2, f, loginUi.useAcc ? 0xe0f0f8 : 0x7a94a4);
+    drawField("login1", 1, {rx+lw, ry, fw, fh}, false, loginUi.useAcc); ry += fh+5*P;
+    G.text("Password:", rx+lw-Gfx::width("Password:", f)-4*P, ry+(fh-7*f)/2, f, loginUi.useAcc ? 0xe0f0f8 : 0x7a94a4);
+    drawField("login2", 2, {rx+lw, ry, fw, fh}, true, loginUi.useAcc); ry += fh+8*P; }
+  y = ry;
+  const int bh = 25*P, by = VH-bh-padB;
+  if (y < by-14*P) {
+    for (auto& l : Gfx::wrap("Enter your name, then click Connect to go online.", pw, f)) { G.text(l, x0, y, f, 0xffffff); y += 11*f; }
+    y += 5*P;
+    for (auto& l : Gfx::wrap("An optional Account lets you play on multiple devices without losing your stuff. To get one, Connect without one, then choose Register from the Pause Menu or World Lobby. It's free!", pw, f)) { if (y+10*f > by-14*P) break; G.text(l, x0, y, f, 0xf8e8b0); y += 11*f; }
+  }
+  const string st = !loginUi.err.empty() ? loginUi.err : busy ? "Connecting..." : !account.empty() && loginUi.useAcc ? "Signed in as "+account : "";
+  if (!st.empty()) G.center(st, VW/2, std::min(y+4*P, by-13*P), f, !loginUi.err.empty() ? 0xff9898 : 0x8be46c);
+  const int bw = std::min(118*P, (pw-18*P)/2);
+  if (textButton({x0, by, bw, bh}, "Back", "blue", 0x103048, bf)) { loginUi.open = false; loginUi.busy = 0; loginUi.pendingGuest = loginUi.pendingAuth = false; titleOpen = true; setKbd(false); }
+  if (textButton({x0+pw-bw, by, bw, bh}, busy ? "Connecting..." : "Connect", busy ? "grey" : "blue", 0x103048, bf)) connectLogin();
+}
 static void openAcct(bool fresh) { acnt.open = true; acnt.fresh = fresh; acnt.err.clear(); acnt.busy = 0; for (auto& q : acnt.f) q.clear(); acnt.f[0] = fresh ? "" : conf["acc"].s; acnt.cur = acnt.f[0].empty() ? 0 : 1; typing(); }
 static void shutAcct() { acnt.open = false; for (auto& q : acnt.f) q.clear(); conf.set("guest", true); saveConf(); typing(); }
 static void saveAcct() {
@@ -665,31 +956,46 @@ static void saveAcct() {
   if (local || !hasAccounts || ws.st != net::Client::Open) { acnt.err = "The server cannot be reached right now"; return; } acnt.busy = secs()+12; send(J::obj({{"t",acnt.fresh ? "register" : "login"}, {"name",n}, {"pass",p}})); }
 static void drawAcct() {
   const int P = G.P, f = G.small(), n = acnt.fresh ? 3 : 2, pw = std::min(210*P, VW-10*P), iw = pw-18*P; const bool busy = acnt.busy > secs(); auto how = Gfx::wrap(!acnt.err.empty() ? acnt.err : busy ? "One moment..." : acnt.fresh ? "Your level, gems and items as a guest move into the new account. Pick a password you do not use anywhere else." : "Log in to play with your own name, level and items on any computer.", iw, f);
-  const int h = 27*P+n*32*P+int(how.size())*12*f+6*P+3*22*P+6*P; R r{(VW-pw)/2, std::max(2*P, (VH-h)/2), pw, h}; hot.push_back({0,0,VW,VH}); G.fill(0, 0, VW, VH, 0x062634, 120); G.panel("panel", r); const int x = r.x+9*P; int y = r.y+9*P; G.text(acnt.fresh ? "Register" : "Log In", x, y, std::max(1, P*3/2), 0xffe45c); y += 18*P;
-  const char* L[] = {"Name", "Password", "Password again"}; for (int i = 0; i < n; i++) { G.text(L[i], x, y, f, 0xf8e8b0); y += 10*P; R in{x, y, iw, 18*P}; spots["acnt"+std::to_string(i)] = in; if (click(in)) acnt.cur = i; G.panel("field", in); string s = i ? string(acnt.f[i].size(), '*') : acnt.f[i]; while (Gfx::width(s, f) > iw-12*P) s.erase(0, 1); G.text(s, x+6*P, y+9*P-7*f/2, f); if (i == acnt.cur && SDL_GetTicks64()/500%2) G.fill(x+6*P+Gfx::width(s, f), y+4*P, f, 10*P, 0xffffff); y += 22*P; }
+  const int h = 27*P+n*32*P+int(how.size())*12*f+6*P+3*22*P+6*P, ry = kbdOpen() ? 2*P : std::max(2*P, (VH-h)/2); R r{(VW-pw)/2, ry, pw, h}; hot.push_back({0,0,VW,VH}); G.fill(0, 0, VW, VH, 0x062634, 120); G.panel("panel", r); const int x = r.x+9*P; int y = r.y+9*P; G.text(acnt.fresh ? "Register" : "Log In", x, y, std::max(1, P*3/2), 0xffe45c);
+#if defined(__APPLE__) && TARGET_OS_IPHONE
+  if (textButton({x+iw-50*P, y-2*P, 50*P, 16*P}, kbdOpen() ? "Hide KB" : "Keyboard", kbdOpen() ? "red" : "blue", kbdOpen() ? 0x3c0408 : 0x143848, f)) setKbd(!kbdOpen());
+#endif
+  y += 18*P;
+  const char* L[] = {"Name", "Password", "Password again"}; for (int i = 0; i < n; i++) { G.text(L[i], x, y, f, 0xf8e8b0); y += 10*P; R in{x, y, iw, 18*P}; spots["acnt"+std::to_string(i)] = in; if (click(in)) { acnt.cur = i; setKbd(true); } G.panel("field", in); string s = i ? string(acnt.f[i].size(), '*') : acnt.f[i]; while (Gfx::width(s, f) > iw-12*P) s.erase(0, 1); G.text(s, x+6*P, y+9*P-7*f/2, f); if (i == acnt.cur && SDL_GetTicks64()/500%2) G.fill(x+6*P+Gfx::width(s, f), y+4*P, f, 10*P, 0xffffff); y += 22*P; }
   for (auto& l : how) { G.text(l, x, y, f, acnt.err.empty() ? 0xc4e8f8 : 0xffa0a0); y += 12*f; } y += 6*P;
   if (textButton({x, y, iw, 19*P}, acnt.fresh ? "Create Account" : "Log In Now", busy ? "grey" : "green", busy ? 0x1c3440 : 0x0c3010, f)) return saveAcct(); y += 22*P; if (textButton({x, y, iw, 19*P}, acnt.fresh ? "I already have an account" : "I need an account", "blue", 0x143848, f)) { const string keep = acnt.f[0]; openAcct(!acnt.fresh); if (!keep.empty()) { acnt.f[0] = keep; acnt.cur = 1; } return; } y += 22*P;
   if (textButton({x, y, iw, 19*P}, "Play as Guest", "blue", 0x143848, f)) shutAcct(); }
 static void acntKey(SDL_Keycode k, bool cmd) { string& o = acnt.f[acnt.cur]; const int n = acnt.fresh ? 3 : 2; if (k == SDLK_ESCAPE) shutAcct(); else if (k == SDLK_TAB || k == SDLK_DOWN) acnt.cur = (acnt.cur+1)%n; else if (k == SDLK_UP) acnt.cur = (acnt.cur+n-1)%n; else if (k == SDLK_RETURN || k == SDLK_KP_ENTER) { if (acnt.cur+1 < n && acnt.f[acnt.cur+1].empty()) acnt.cur++; else saveAcct(); } else if (k == SDLK_BACKSPACE) { while (!o.empty() && (o.back()&0xC0) == 0x80) o.pop_back(); if (!o.empty()) o.pop_back(); if (cmd) o.clear(); } }
 static void acntText(const string& s) { string& o = acnt.f[acnt.cur]; for (size_t i = 0; i < s.size();) { string one; const unsigned c = ::next(s, i); if (c < 32 || c == 127 || c == 0xFFFD || (!acnt.cur && !(c < 128 && isalnum(int(c))))) continue; utf8(one, c); if (o.size()+one.size() <= (acnt.cur ? 64u : 16u)) o += one; } acnt.err.clear(); }
-static void goBack() { if (!cameFrom.empty()) return enter(cameFrom); dialog("Bonk Worlds", "Close the game?", {{"Quit", [] { quitting = true; }}, {"Stay", shut}}); }
+static void goBack() { if (!cameFrom.empty()) return enter(cameFrom); worldsOpen = false; enteredGame = false; if (steam.on) titleOpen = true; else openLogin(); }
 static void drawWorlds() {
-  static int show = 0; const int P = G.P, f = G.small(), m = 7*P; hot.push_back({0,0,VW,VH}); G.fill(0, 0, VW, VH, 0x062634, 150); if (secs()-lobbyT > 5 && (local || ws.st == net::Client::Open)) { lobbyT = secs(); send(J::obj({{"t","lobby"}})); }
-  const int bh = 32*P, by = VH-bh-m, bf = VW >= 260*P ? 2*P : P; int y = 5*P;
-  { const R& l = skySpr["logo"]; const int k = std::max(1, std::min((VW-12*P)/l.w, VH*25/100/l.h)); drawSkySpr(l, (VW-l.w*k)/2, y+int(sin(secs()*1.6)*P), k); y += l.h*k+5*P; }
-  if (by-y > 115*P) { std::vector<std::pair<string, unsigned>> L; for (auto& l : logs) for (auto& q : Gfx::wrap(l.who.empty() ? l.s : "<"+l.who+"> "+l.s, VW-2*m-16*P, f)) L.push_back({q, l.who.empty() ? 0xf8e8b0 : 0xffffff}); if (L.empty()) L.push_back({"Welcome to Bonk Worlds! Pick a world below or type a name to create your own.", 0xf8e8b0}); if (L.size() > 3) L.erase(L.begin(), L.end()-3); R b{m, y, VW-2*m, 3*12*f+9*P}; G.panel("panel", b); for (size_t i = 0; i < L.size(); i++) G.text(L[i].first, b.x+8*P, b.y+6*P+int(i)*12*f, f, L[i].second); y += b.h+6*P; }
+  static int show = 0; const int P = G.P, f = G.small(), m = 7*P, padL = std::max(m, safeL+P), padR = std::max(m, safeR+P), padB = std::max(m, safeB); hot.push_back({0,0,VW,VH}); G.fill(0, 0, VW, VH, 0x062634, 150); if (secs()-lobbyT > 5 && (local || ws.st == net::Client::Open)) { lobbyT = secs(); send(J::obj({{"t","lobby"}})); }
+  const int bh = 32*P, by = VH-bh-padB, bf = (VW-padL-padR) >= 240*P ? 2*P : P; int y = 5*P;
+  { const R& l = skySpr["logo"]; const int k = std::max(1, std::min((VW-padL-padR-12*P)/l.w, VH*23/100/l.h)); drawSkySpr(l, (VW-l.w*k)/2, y+int(sin(secs()*1.6)*P), k); y += l.h*k+5*P; }
+  if (by-y > 115*P) { std::vector<std::pair<string, unsigned>> L; for (auto& l : logs) for (auto& q : Gfx::wrap(l.who.empty() ? l.s : "<"+l.who+"> "+l.s, VW-padL-padR-16*P, f)) L.push_back({q, l.who.empty() ? 0xf8e8b0 : 0xffffff}); if (L.empty()) L.push_back({"Welcome to Bonk Worlds! Pick a world below or type a name to create your own.", 0xf8e8b0}); if (L.size() > 3) L.erase(L.begin(), L.end()-3); R b{padL, y, VW-padL-padR, 3*12*f+9*P}; G.panel("panel", b); for (size_t i = 0; i < L.size(); i++) G.text(L[i].first, b.x+8*P, b.y+6*P+int(i)*12*f, f, L[i].second); y += b.h+6*P; }
   G.center("Enter a unique name to create a world", VW/2, y, f); y += 12*P;
-  { const int lw = Gfx::width("World Name:", P)+4*P; R in{m+lw, y, VW-2*m-lw, 21*P}; click(in); G.text("World Name:", m, y+11*P-7*P/2, P); G.fill(in.x, in.y, in.w, in.h, 0x8cb4c4, 170); G.fill(in.x, in.y, in.w, P, 0x2c4c5c, 200); G.text(typed, in.x+6*P, y+11*P-7*P/2, P); if (SDL_GetTicks64()/500%2) G.fill(in.x+6*P+Gfx::width(typed, P)+(typed.empty() ? 0 : P/2), y+5*P, P, 11*P, 0xffffff); y += 28*P; }
+  { const int lw = Gfx::width("World Name:", P)+4*P;
+#if defined(__APPLE__) && TARGET_OS_IPHONE
+    const int kbW = 54*P; R in{padL+lw, y, VW-padL-padR-lw-kbW-4*P, 21*P}, kb{VW-padR-kbW, y, kbW, 21*P};
+    if (click(in)) setKbd(true);
+#else
+    R in{padL+lw, y, VW-padL-padR-lw, 21*P}; click(in);
+#endif
+    G.text("World Name:", padL, y+11*P-7*P/2, P); G.fill(in.x, in.y, in.w, in.h, 0x8cb4c4, 170); G.fill(in.x, in.y, in.w, P, 0x2c4c5c, 200); G.text(typed, in.x+6*P, y+11*P-7*P/2, P); if (SDL_GetTicks64()/500%2) G.fill(in.x+6*P+Gfx::width(typed, P)+(typed.empty() ? 0 : P/2), y+5*P, P, 11*P, 0xffffff);
+#if defined(__APPLE__) && TARGET_OS_IPHONE
+    if (textButton(kb, kbdOpen() ? "Hide KB" : "Keyboard", kbdOpen() ? "red" : "blue", kbdOpen() ? 0x3c0408 : 0x143848, f)) setKbd(!kbdOpen());
+#endif
+    y += 28*P; }
   // busy worlds are purple and big, the ones you know are grey
   struct Tag { string s, go; int f; unsigned c; }; std::vector<Tag> A{{show ? "Showing: My Worlds" : "Showing: Random Worlds", "", P, 0x8c3ca8}}; std::set<string> seen; auto title = [](const string& n, int c) { return c ? n+" ("+std::to_string(c)+")" : n; };
   for (auto& e : lobby) { const int c = e["c"].i(); if (show ? !e["m"].yes() : e["n"].s == "START" || (e["m"].yes() && !c)) continue; if (seen.insert(e["n"].s).second) A.push_back({title(e["n"].s, c), e["n"].s, c > 1 ? P : f, 0x8c3ca8}); }
   if (!show) { for (auto& q : conf["recent"].a) if (q.s != "START" && seen.insert(q.s).second) A.push_back({q.s, q.s, f, 0x6c8494}); for (auto& e : lobby) if (e["m"].yes() && seen.insert(e["n"].s).second) A.push_back({title(e["n"].s, e["c"].i()), e["n"].s, f, 0x6c8494}); int c = 0; for (auto& e : lobby) if (e["n"].s == "START") c = e["c"].i(); A.push_back({title("START", c), "START", VW >= 260*P ? P*3/2 : P, 0x8c3ca8}); }
-  else if (A.size() == 1) G.text("Place a World Lock in a world to make it yours.", m, y+24*P, f, 0xf8e8b0);
-  const int end = by-20*P; int x = m, row = 0; string go; bool flip = false; for (size_t i = 0; i < A.size(); i++) { const Tag& q = A[i]; const int w = Gfx::width(q.s, q.f)+8*P, h = 9*q.f+5*P; if (x > m && x+w > VW-m) { x = m; y += row+5*P; row = 0; } if (y+h > end) { if (q.go != "START") continue; x = m; y = end-h; } R r{x, y+(q.go.empty() ? 0 : int(i*7%3)*P), w, h}; spots["tag:"+q.go] = r; if (click(r)) { if (q.go.empty()) flip = true; else go = q.go; }
+  else if (A.size() == 1) G.text("Place a World Lock in a world to make it yours.", padL, y+24*P, f, 0xf8e8b0);
+  const int end = by-20*P; int x = padL, row = 0; string go; bool flip = false; for (size_t i = 0; i < A.size(); i++) { const Tag& q = A[i]; const int w = Gfx::width(q.s, q.f)+8*P, h = 9*q.f+5*P; if (x > padL && x+w > VW-padR) { x = padL; y += row+5*P; row = 0; } if (y+h > end) { if (q.go != "START") continue; x = padL; y = end-h; } R r{x, y+(q.go.empty() ? 0 : int(i*7%3)*P), w, h}; spots["tag:"+q.go] = r; if (click(r)) { if (q.go.empty()) flip = true; else go = q.go; }
     const bool on = over(r); G.fill(r.x-P, r.y+P, r.w+2*P, r.h-2*P, q.c, on ? 200 : 110); G.fill(r.x, r.y, r.w, r.h, q.c, on ? 255 : 205); G.center(q.s, r.x+w/2, r.y+(h-7*q.f)/2, q.f); x += w+9*P; row = std::max(row, h+2*P); }
   if (flip) show = !show;
-  string who = pl.name; if (level) who += "   Lv "+std::to_string(level)+"   "+money(gems)+" gems"; G.text(who, m, by-12*P, f, 0xffe45c); int right = VW-m; if (!steam.on) { const char* w = account.empty() ? "Log In" : "Log Out"; const int bw = Gfx::width(w, f)+12*P; right -= bw+5*P; if (textButton({VW-m-bw, by-17*P, bw, 15*P}, w, account.empty() ? "green" : "blue", account.empty() ? 0x0c3010 : 0x143848, f)) { if (!account.empty()) return dialog("Log Out", "Your account stays on the server. You continue as a guest until you log in again.", {{"Log Out Now", [] { shut(); send(J::obj({{"t","logout"}, {"token",conf["token"].s}, {"session",conf["session"].s}})); conf.set("session", ""); conf.set("guest", true); saveConf(); }}, {"Stay", shut}}); if (local) toast("Accounts need a connection to the server"); else if (hasAccounts) return openAcct(conf["acc"].s.empty()); else serverOld(); } } const string st = local ? "Playing offline" : ws.st == net::Client::Open ? steam.on ? "Online with Steam" : "Online" : "Connecting"; if (const int sx = right-Gfx::width(st, f); sx > m+Gfx::width(who, f)+6*P) G.text(st, sx, by-12*P, f, local ? 0xc0ccd8 : 0x8be46c);
-  const int bw = std::min(Gfx::width("Enter World", bf)+20*P, VW-2*m-56*P); if (textButton({m, by, std::max(50*P, bw/2), bh}, "Back", "steel", 0x0c2430, bf)) return goBack(); if (textButton({VW-m-bw, by, bw, bh}, "Enter World", "steel", 0x0c2430, bf)) return enter(typed); if (!go.empty()) enter(go);
+  string who = pl.name; if (level) who += "   Lv "+std::to_string(level)+"   "+money(gems)+" gems"; G.text(who, padL, by-12*P, f, 0xffe45c); int right = VW-padR; if (!steam.on) { const char* w = account.empty() ? "Log In" : "Log Out"; const int bw = Gfx::width(w, f)+12*P; right -= bw+5*P; if (textButton({right+5*P, by-17*P, bw, 15*P}, w, account.empty() ? "green" : "blue", account.empty() ? 0x0c3010 : 0x143848, f)) { if (!account.empty()) return dialog("Log Out", "Your account stays on the server. You continue as a guest until you log in again.", {{"Log Out Now", [] { shut(); send(J::obj({{"t","logout"}, {"token",conf["token"].s}, {"session",conf["session"].s}})); conf.set("session", ""); conf.set("guest", true); saveConf(); }}, {"Stay", shut}}); if (local) toast("Accounts need a connection to the server"); else if (hasAccounts) return openAcct(conf["acc"].s.empty()); else serverOld(); } if (account.empty() && hasAccounts && !local) { const int rw = Gfx::width("Register", f)+12*P; right -= rw+4*P; if (textButton({right+4*P, by-17*P, rw, 15*P}, "Register", "green", 0x0c3010, f)) return openAcct(true); } } const string st = local ? "Playing offline" : ws.st == net::Client::Open ? steam.on ? "Online with Steam" : "Online" : "Connecting"; if (const int sx = right-Gfx::width(st, f); sx > padL+Gfx::width(who, f)+6*P) G.text(st, sx, by-12*P, f, local ? 0xc0ccd8 : 0x8be46c);
+  const int bw = std::min(Gfx::width("Enter World", bf)+20*P, VW-padL-padR-56*P); if (textButton({padL, by, std::max(50*P, bw/2), bh}, "Back", "steel", 0x0c2430, bf)) return goBack(); if (textButton({VW-padR-bw, by, bw, bh}, "Enter World", "steel", 0x0c2430, bf)) return enter(typed); if (!go.empty()) enter(go);
 }
 // what a wrench on yourself shows
 static void drawProfile() {
@@ -715,7 +1021,7 @@ static void drawDialog() {
   struct Who { string name, note; int n, id; }; std::vector<Who> A; if (dlg.lock && mine) { for (auto& q : friendsL) A.push_back({q["name"].s, q["id"].i() ? "On the lock, here now" : "On the lock", q["n"].i(), 0}); for (auto& [id, o] : others) if (std::none_of(friendsL.begin(), friendsL.end(), [id = id](const J& q) { return q["id"].i() == id; })) A.push_back({o.name, "In this world", 0, id}); }
   const int P = G.P, f = G.small(), w = std::min((dlg.main ? 120 : 200)*P, VW-10*P), iw = w-18*P, n = int(dlg.b.size()), cols = !dlg.main && n > 4 ? 2 : 1, bh = 19*P, pitch = bh+3*P, br = (n+cols-1)/cols; auto L = Gfx::wrap(dlg.text, iw, f), none = Gfx::wrap("Nobody else is here. The person you want to add must be in this world.", iw, f); const int list = dlg.lock && mine ? A.empty() ? int(none.size())*12*f+4*P : int(A.size())*24*P+2*P : 0;
   const int tf = !dlg.main && Gfx::width(dlg.title, std::max(1, P*3/2)) < iw-24*P ? std::max(1, P*3/2) : P, h = 34*P+int(L.size())*12*f+(L.empty() ? 0 : 5*P)+list+(dlg.mixes ? int(std::size(RECIPES))*14*P+4*P : 0)+br*pitch+4*P; if ((mouse.wheel || std::fabs(mouse.wheelF) > 1e-4) && h > VH-6*P) { const double step = std::fabs(mouse.wheelF) > 1e-4 ? mouse.wheelF : double(mouse.wheel); dlg.y = std::clamp(dlg.y-int(std::lround(step*20*P)), 0, h-VH+6*P); mouse.wheel = 0; mouse.wheelF = 0; }
-  R r{(VW-w)/2, std::max(3*P, (VH-h)/3)-dlg.y, w, h}; hot.push_back(r); G.panel("panel", r); const int x = r.x+9*P; int y = r.y+9*P; if (dlg.icon) icon(dlg.icon, x, y-P, 18*P); if (dlg.main) G.center(dlg.title, VW/2, y+5*P, P); else G.text(dlg.title, x+(dlg.icon ? 24*P : 0), y+8*P-7*tf/2, tf, 0xf4f8ff); y += 23*P;
+  R r{(VW-w)/2, std::max(3*P, (VH-h)/3)-dlg.y, w, h}; if (titleOpen || loginUi.open) { hot.push_back({0,0,VW,VH}); G.fill(0, 0, VW, VH, 0x062634, 120); } hot.push_back(r); G.panel("panel", r); const int x = r.x+9*P; int y = r.y+9*P; if (dlg.icon) icon(dlg.icon, x, y-P, 18*P); if (dlg.main) G.center(dlg.title, VW/2, y+5*P, P); else G.text(dlg.title, x+(dlg.icon ? 24*P : 0), y+8*P-7*tf/2, tf, 0xf4f8ff); y += 23*P;
   for (auto& l : L) { G.text(l, x, y, f, 0xf8e8b0); y += 12*f; } if (!L.empty()) y += 5*P; std::function<void()> run;
   if (list) { if (A.empty()) { for (auto& l : none) { G.text(l, x, y, f, 0xa8e0f4); y += 12*f; } y += 4*P; } for (auto& q : A) { G.panel("field", {x, y, iw, 22*P}); G.text(q.name, x+6*P, y+4*P, f); G.text(q.note, x+6*P, y+13*P, f, q.n ? 0x90ff78 : 0xa8e0f4); if (textButton({x+iw-49*P, y+2*P, 46*P, 18*P}, q.n ? "Remove" : "Add", q.n ? "red" : "green", q.n ? 0x3c0408 : 0x0c3010, f) && serverKnows()) run = [q] { send(q.n ? J::obj({{"t","access"}, {"n",q.n}}) : J::obj({{"t","access"}, {"id",q.id}})); }; y += 24*P; } if (!A.empty()) y += 2*P; }
   if (dlg.mixes) { for (auto& q : recipes()) { int X = x; for (int k = 0; k < 3; k++) { icon(SEED+q[k], X, y, 12*P); X += 14*P; string s = string(item(q[k])->name)+(k == 0 ? " +" : k == 1 ? " =" : ""); int g = f > 1 && iw < 200*P ? std::max(1, f-1) : f; G.text(s, X, y+6*P-7*g/2, g, 0xffffff, -1); X += Gfx::width(s, g)+3*P; } y += 14*P; } y += 4*P; }
@@ -723,13 +1029,14 @@ static void drawDialog() {
   int bw = 60*P; for (auto& b : dlg.b) bw = std::max(bw, Gfx::width(b.s, f)+16*P); if (dlg.main || cols > 1) bw = (iw-(cols-1)*3*P)/cols; for (int i = 0; i < n; i++) { R b{x+i%cols*(bw+3*P), y+i/cols*pitch, bw, bh}; if (textButton(b, dlg.b[i].s, dlg.b[i].buy ? "green" : "blue", dlg.b[i].buy ? 0x0c3010 : 0x143848, f)) run = dlg.b[i].f; }
   if (run) run(); }
 static void drawUi(double dt) {
-  hot.clear(); if (worldsOpen || store) { pads.clear(); for (auto& l : logs) l.age += dt; } else { if (deal.s || form.open || amt.item) hot.push_back({0,0,VW,VH}); drawHud(dt); }
-  if (store) drawStore(dt); if (deal.s) drawDeal(dt); if (worldsOpen) drawWorlds(); if (form.open) drawForm(); if (acnt.open) drawAcct(); if (amt.item) drawAmt(); if (dlg.open) drawDialog(); const int P = G.P, f = G.small();
+  hot.clear(); if (titleOpen || loginUi.open || worldsOpen || store) { pads.clear(); for (auto& l : logs) l.age += dt; } else { if (deal.s || form.open || amt.item) hot.push_back({0,0,VW,VH}); drawHud(dt); }
+  if (titleOpen) drawTitle(); else if (loginUi.open) drawLogin(); else if (worldsOpen) drawWorlds();
+  if (store) drawStore(dt); if (deal.s) drawDeal(dt); if (form.open) drawForm(); if (acnt.open) drawAcct(); if (amt.item) drawAmt(); if (dlg.open) drawDialog(); const int P = G.P, f = G.small();
   if (const int u = upd.st; u != update::Updater::Idle) { const bool on = u == update::Updater::Ready; const string s = on ? "New version ready, restarting" : "Downloading update "+std::to_string(int(100*std::min(1., upd.got/upd.all)))+"%"; const int w = std::max(110*P, Gfx::width(s, f)+16*P); R r{(VW-w)/2, 3*P, w, 20*P}; G.panel("panel", r); G.center(s, VW/2, r.y+6*P, f, 0xffe45c); G.fill(r.x+6*P, r.y+14*P, w-12*P, 2*P, 0x103c50); G.fill(r.x+6*P, r.y+14*P, int((w-12*P)*(on ? 1 : std::min(1., upd.got/upd.all))), 2*P, 0x5cc040);
     // not in the middle of a trade or while something is being typed or decided
     if (on) { if (readyAt == 0) readyAt = secs(); const bool busy = deal.s || amt.item || form.open || (secs()-readyAt < 60 && (chatOpen || dlg.open || acnt.open)); if (secs()-readyAt > 2.5 && !busy) restart = quitting = true; } }
   if (bannerT > 0) { bannerT -= dt; if (!dlg.open) G.center(bannerS, VW/2, VH/4, 3*P, 0xffffff, 0x10161c, int(255*std::clamp(std::min(bannerT*2, (2.4-bannerT)*3), 0., 1.))); }
-  if (toastT > 0) { toastT -= dt; int w = std::min(Gfx::width(toastS, f)+16*P, VW-8*P); R r{(VW-w)/2, store || worldsOpen || (dlg.open && dlg.me) ? VH-24*P : deal.s ? 76*P : dlg.open || chatOpen ? VH-(VW < 4*21*P+174*P ? 104 : 70)*P : std::max(48*P, hudChatBottom+6*P), w, 18*P}; G.panel("panel", r); G.center(toastS, VW/2, r.y+9*P-7*f/2, f); }
+  if (toastT > 0) { toastT -= dt; int w = std::min(Gfx::width(toastS, f)+16*P, VW-8*P); R r{(VW-w)/2, store || titleOpen || loginUi.open || worldsOpen || (dlg.open && dlg.me) ? VH-24*P : deal.s ? 76*P : dlg.open || chatOpen ? VH-(VW < 4*21*P+174*P ? 104 : 70)*P : std::max(48*P, hudChatBottom+6*P), w, 18*P}; G.panel("panel", r); G.center(toastS, VW/2, r.y+9*P-7*f/2, f); }
 }
 
 // ---------- input ----------
@@ -746,16 +1053,41 @@ static void onEvent(const SDL_Event& e) {
   static double sx = 1, sy = 1; { int w, h; SDL_GetWindowSize(win, &w, &h); if (w && h) { sx = double(VW)/w; sy = double(VH)/h; } } static float wheelAcc = 0;
   switch (e.type) {
     case SDL_QUIT: quitting = true; break;
-    case SDL_WINDOWEVENT: if (e.window.event == SDL_WINDOWEVENT_SIZE_CHANGED) { resize(); centerCam = true; } if (e.window.event == SDL_WINDOWEVENT_FOCUS_LOST) keys.clear(); if (e.window.event == SDL_WINDOWEVENT_LEAVE) mouse.inside = false; if (e.window.event == SDL_WINDOWEVENT_ENTER) mouse.inside = true; break;
+    case SDL_APP_WILLENTERBACKGROUND: keys.clear(); fingers.clear(); fingerWorld = false; mouse.down = mouse.world = false; saveLocal(); break;
+    case SDL_APP_TERMINATING: quitting = true; saveLocal(); break;
+    case SDL_FINGERDOWN: {
+      const SDL_Point pt{int(e.tfinger.x*VW), int(e.tfinger.y*VH)};
+      auto it = std::find_if(fingers.begin(), fingers.end(), [&](auto& q) { return q.first == e.tfinger.fingerId; });
+      if (it == fingers.end()) fingers.push_back({e.tfinger.fingerId, pt}); else it->second = pt;
+      bool hitUi = false; for (size_t i = hotPrev.size(); i--;) if (in(hotPrev[i], pt.x, pt.y)) { hitUi = true; break; }
+      if (!hitUi && mouse.down && !mouse.world && ready && !worldsOpen && !store && !dlg.open && !deal.s && !form.open && !acnt.open && !amt.item) {
+        fingerWorld = true; fingerWorldId = e.tfinger.fingerId; fingerWorldPos = pt;
+      }
+      break;
+    }
+    case SDL_FINGERMOTION: {
+      const SDL_Point pt{int(e.tfinger.x*VW), int(e.tfinger.y*VH)};
+      for (auto& q : fingers) if (q.first == e.tfinger.fingerId) q.second = pt;
+      if (fingerWorld && e.tfinger.fingerId == fingerWorldId) fingerWorldPos = pt;
+      break;
+    }
+    case SDL_FINGERUP: {
+      std::erase_if(fingers, [&](const auto& q) { return q.first == e.tfinger.fingerId; });
+      if (fingerWorld && e.tfinger.fingerId == fingerWorldId) fingerWorld = false;
+      break;
+    }
+    case SDL_WINDOWEVENT: if (e.window.event == SDL_WINDOWEVENT_SIZE_CHANGED) { resize(); centerCam = true; } if (e.window.event == SDL_WINDOWEVENT_FOCUS_LOST) { keys.clear(); fingers.clear(); fingerWorld = false; } if (e.window.event == SDL_WINDOWEVENT_LEAVE) mouse.inside = false; if (e.window.event == SDL_WINDOWEVENT_ENTER) mouse.inside = true; break;
     case SDL_MOUSEMOTION: mouse.x = int(e.motion.x*sx); mouse.y = int(e.motion.y*sy); mouse.inside = true; break;
     case SDL_MOUSEBUTTONDOWN: { if (e.button.button != SDL_BUTTON_LEFT) break; mouse.x = int(e.button.x*sx); mouse.y = int(e.button.y*sy); mouse.px = mouse.x; mouse.py = mouse.y; mouse.down = true; mouse.world = true; mouse.owner = {-1,-1,-1,-1}; for (size_t i = hotPrev.size(); i--;) if (in(hotPrev[i], mouse.x, mouse.y)) { mouse.owner = hotPrev[i]; mouse.world = false; break; } if (!ready) mouse.world = false;
       if (mouse.world && tool == WRENCH) { auto [x, y] = toWorld(mouse.x, mouse.y); auto hit = [x = x, y = y](const Entity& o) { return std::fabs(x-o.x) < 14 && y < o.y+2 && y > o.y-46; }; bool found = false; if (hit(pl)) { profile(); mouse.world = false; } else for (auto& o : others) if (hit(o.second)) { personMenu(o.first, o.second.name); found = true; break; } if (!found && !hit(pl) && itemLock(at(fdiv(x), fdiv(y)))) { lockMenu(at(fdiv(x), fdiv(y))); mouse.world = false; } if (const int i = fdiv(x), j = fdiv(y), k = at(i, j); !found && !hit(pl) && (k == ENTRANCE || k == MUSICBOX || k == FURNACE)) { send(spotJ("look", j*WW+i)); mouse.world = false; } } break; }
     case SDL_MOUSEBUTTONUP: if (e.button.button == SDL_BUTTON_LEFT) { mouse.x = int(e.button.x*sx); mouse.y = int(e.button.y*sy); mouse.down = mouse.world = false; mouse.up = true; } break;
     case SDL_MOUSEWHEEL: { const double dy = e.wheel.preciseY != 0.f ? e.wheel.preciseY : double(e.wheel.y); mouse.wheelF += dy; wheelAcc += float(dy); int n = int(wheelAcc); wheelAcc -= n; mouse.wheel += n; } break;
-    case SDL_TEXTINPUT: if (acnt.open) { if (!dlg.open) acntText(e.text.text); } else if (form.open) { for (size_t i = 0; string(e.text.text).size() > i;) { const string in = e.text.text; unsigned c = ::next(in, i); string& o = form.f[form.cur]; if (c >= 32 && c != 127 && c != 0xFFFD && o.size() < (form.cur == 2 ? 33u : form.cur ? 16u : 40u)) utf8(o, c); } } else if (chatOpen || worldsOpen) addText(e.text.text); break;
+    case SDL_TEXTINPUT: if (acnt.open) { if (!dlg.open) acntText(e.text.text); } else if (loginUi.open) { if (!dlg.open) loginText(e.text.text); } else if (form.open) { for (size_t i = 0; string(e.text.text).size() > i;) { const string in = e.text.text; unsigned c = ::next(in, i); string& o = form.f[form.cur]; if (c >= 32 && c != 127 && c != 0xFFFD && o.size() < (form.cur == 2 ? 33u : form.cur ? 16u : 40u)) utf8(o, c); } } else if (chatOpen || worldsOpen) addText(e.text.text); break;
     case SDL_KEYUP: case SDL_KEYDOWN: { const bool d = e.type == SDL_KEYDOWN; const SDL_Keycode k = e.key.keysym.sym; const auto sc = e.key.keysym.scancode; const bool cmd = e.key.keysym.mod & (KMOD_GUI|KMOD_CTRL);
       if (d && k == SDLK_F11 && !e.key.repeat) { SDL_SetWindowFullscreen(win, SDL_GetWindowFlags(win)&SDL_WINDOW_FULLSCREEN_DESKTOP ? 0 : SDL_WINDOW_FULLSCREEN_DESKTOP); break; }
       if (acnt.open && !dlg.open) { if (d) { if (k == SDLK_v && cmd) { if (char* c = SDL_GetClipboardText()) { acntText(c); SDL_free(c); } } else acntKey(k, cmd); } break; }
+      if (loginUi.open && !dlg.open) { if (d) { if (k == SDLK_v && cmd) { if (char* c = SDL_GetClipboardText()) { loginText(c); SDL_free(c); } } else loginKey(k, cmd); } break; }
+      if (titleOpen && !dlg.open) { if (d && (k == SDLK_RETURN || k == SDLK_KP_ENTER) && !e.key.repeat) { if (steam.on && !local) { titleOpen = false; enteredGame = true; showLobby(); } else openLogin(); } break; }
       if (chatOpen || worldsOpen) { if (!d) break; if (k == SDLK_RETURN || k == SDLK_KP_ENTER) { if (!e.key.repeat) submit(); } else if (k == SDLK_ESCAPE) { if (dlg.open) shut(); else if (chatOpen) openChat(false); } else if (k == SDLK_BACKSPACE) { while (!typed.empty() && (typed.back()&0xC0) == 0x80) typed.pop_back(); if (!typed.empty()) typed.pop_back(); if (cmd) typed.clear(); } else if (k == SDLK_v && cmd) { if (char* c = SDL_GetClipboardText()) { addText(c); SDL_free(c); } } break; }
       if (form.open && !dlg.open) { if (!d) break; string& o = form.f[form.cur]; if (k == SDLK_ESCAPE) { form.open = false; typing(); } else if (k == SDLK_TAB) form.cur = (form.cur+1)%3; else if (k == SDLK_RETURN || k == SDLK_KP_ENTER) saveForm(); else if (k == SDLK_BACKSPACE) { while (!o.empty() && (o.back()&0xC0) == 0x80) o.pop_back(); if (!o.empty()) o.pop_back(); if (cmd) o.clear(); } break; }
       if (amt.item && !dlg.open) { if (!d) break; if (k >= SDLK_0 && k <= SDLK_9) { amt.n = std::min(9999, (amt.typed ? amt.n*10 : 0)+int(k-SDLK_0)); amt.typed = true; } else if (k == SDLK_BACKSPACE) amt.n /= 10; else if (k == SDLK_ESCAPE) amt.item = 0; else if (k == SDLK_RETURN || k == SDLK_KP_ENTER) sendAmt(); break; }
@@ -767,12 +1099,17 @@ static void onEvent(const SDL_Event& e) {
 }
 static void frame(double dt) {
   netTick(); if (ready) step(dt); if (S != goal) { S += (goal-S)*std::min(1., dt*14); if (std::fabs(goal-S) < .03) S = goal; view(); }
-  double e = centerCam ? 1 : std::min(1., dt*8); centerCam = false; camX += (pl.x-W/2.-camX)*e; camY += (pl.y-H*.6-camY)*e; camX = W > WW*T ? (WW*T-W)/2. : std::clamp(camX, 0., double(WW*T-W)); camY = std::min(double(WH*T-H), camY);
-  drawWorld(); if (ready) drawTalk(); drawUi(dt); if (mouse.wheel && !worldsOpen && !store && !dlg.open && !form.open && !acnt.open && !amt.item) setZoom(goal+(mouse.wheel > 0 ? 1 : -1)); mouse.wheel = 0; mouse.wheelF = 0; hotPrev = hot; mouse.up = false; G.sweep(); }
+  if (!ready && (titleOpen || loginUi.open)) { camX = secs()*16; camY = GY*T-H*.62; centerCam = false; } else {
+    double e = centerCam ? 1 : std::min(1., dt*8); centerCam = false; camX += (pl.x-W/2.-camX)*e; camY += (pl.y-H*.6-camY)*e; camX = W > WW*T ? (WW*T-W)/2. : std::clamp(camX, 0., double(WW*T-W)); camY = std::min(double(WH*T-H), camY);
+  }
+  drawWorld(); if (ready) drawTalk(); drawUi(dt); if (mouse.wheel && !titleOpen && !loginUi.open && !worldsOpen && !store && !dlg.open && !form.open && !acnt.open && !amt.item) setZoom(goal+(mouse.wheel > 0 ? 1 : -1)); mouse.wheel = 0; mouse.wheelF = 0; hotPrev = hot; mouse.up = false; G.sweep(); }
 #include "selfcheck.hpp"
 
 int main(int argc, char** argv) {
   bool off = false; string shots; int sw = 1100, sh = 680; for (int i = 1; i < argc; i++) { string a = argv[i]; if (a == "--offline") off = true; else if (a == "--no-update") noUpdate = true; else if (a == "--version") { printf("%d\n", UNDERLANDS_BUILD); return 0; } else if (a == "--server" && i+1 < argc) { string u = argv[++i]; useTls = false; if (u.rfind("https://", 0) == 0) { u.erase(0, 8); useTls = true; port = "443"; } else if (u.rfind("wss://", 0) == 0) { u.erase(0, 6); useTls = true; port = "443"; } else if (u.rfind("http://", 0) == 0) { u.erase(0, 7); port = "80"; } else if (u.rfind("ws://", 0) == 0) { u.erase(0, 5); port = "80"; } else port = "8123"; size_t s = u.find('/'); if (s != string::npos) u.resize(s); size_t c = u.rfind(':'); if (c != string::npos) { port = u.substr(c+1); u.resize(c); } host = u; if (port == "443") useTls = true; } else if (a == "--selfcheck" && i+1 < argc) shots = argv[++i]; else if (a == "--size" && i+1 < argc) sscanf(argv[++i], "%dx%d", &sw, &sh); else { printf("underlands [--server url|host:port] [--offline] [--size GxY]\n"); return a == "--help" ? 0 : 2; } }
+#if defined(__APPLE__) && TARGET_OS_IPHONE
+  noUpdate = true;
+#endif
 #ifdef UNDERLANDS_STEAM
   noUpdate = true;   // Steam delivers the updates
   if (shots.empty()) off = false;   // Steam release is strictly online-only
@@ -780,7 +1117,7 @@ int main(int argc, char** argv) {
   // a newer version fetched earlier takes over right away
   { char *pp = SDL_GetPrefPath("Underlands", "Underlands"), *bb = SDL_GetBasePath(); upd.setup(pp ? pp : "", bb ? bb : ""); noUpdate |= off || !shots.empty() || !pp || !bb; SDL_free(pp); SDL_free(bb); }
   auto startNew = [&] {
-#ifndef _WIN32
+#if !defined(_WIN32) && !(defined(__APPLE__) && TARGET_OS_IPHONE)
     const int v = upd.installed(); if (!v || !upd.prepare(v)) return; const string exe = upd.dir(v)+"underlands"; argv[0] = const_cast<char*>(exe.c_str()); execv(exe.c_str(), argv);
 #endif
   }; if (!noUpdate) startNew();
@@ -792,16 +1129,27 @@ int main(int argc, char** argv) {
 #endif
   }
   SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "nearest"); SDL_SetHint(SDL_HINT_MOUSE_FOCUS_CLICKTHROUGH, "1");
+#if defined(__APPLE__) && TARGET_OS_IPHONE
+  SDL_SetHint(SDL_HINT_ORIENTATIONS, "LandscapeLeft LandscapeRight");
+#endif
   // Initialize Steam BEFORE creating the window/renderer so Steam Overlay (Shift+Tab) hooks Metal/OpenGL/D3D cleanly
   if (shots.empty() || getenv("STEAM_TEST")) { char* q = SDL_GetBasePath(); const string at = q ? q : ""; if (!steam.start(at)) steam.start(at+"../MacOS/"); SDL_free(q); }
+#if defined(__APPLE__) && TARGET_OS_IPHONE
+  underlands_ios_kbd_init();
+#endif
   if (SDL_Init(SDL_INIT_VIDEO)) { fprintf(stderr, "Could not start SDL: %s\n", SDL_GetError()); return 1; } if (SDL_InitSubSystem(SDL_INIT_AUDIO)) fprintf(stderr, "No sound: %s\n", SDL_GetError());
-  win = SDL_CreateWindow("Bonk Worlds", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, sw, sh, SDL_WINDOW_RESIZABLE|SDL_WINDOW_ALLOW_HIGHDPI); if (win) G.r = SDL_CreateRenderer(win, -1, SDL_RENDERER_ACCELERATED|SDL_RENDERER_PRESENTVSYNC|SDL_RENDERER_TARGETTEXTURE); if (win && !G.r) G.r = SDL_CreateRenderer(win, -1, SDL_RENDERER_SOFTWARE); if (!G.r) { fprintf(stderr, "Could not open the window: %s\n", SDL_GetError()); return 1; }
+#if defined(__APPLE__) && TARGET_OS_IPHONE
+  win = SDL_CreateWindow("Bonk Worlds", SDL_WINDOWPOS_UNDEFINED, SDL_WINDOWPOS_UNDEFINED, 0, 0, SDL_WINDOW_FULLSCREEN|SDL_WINDOW_ALLOW_HIGHDPI);
+#else
+  win = SDL_CreateWindow("Bonk Worlds", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, sw, sh, SDL_WINDOW_RESIZABLE|SDL_WINDOW_ALLOW_HIGHDPI);
+#endif
+  if (win) G.r = SDL_CreateRenderer(win, -1, SDL_RENDERER_ACCELERATED|SDL_RENDERER_PRESENTVSYNC|SDL_RENDERER_TARGETTEXTURE); if (win && !G.r) G.r = SDL_CreateRenderer(win, -1, SDL_RENDERER_SOFTWARE); if (!G.r) { fprintf(stderr, "Could not open the window: %s\n", SDL_GetError()); return 1; }
   SDL_SetWindowMinimumSize(win, 380, 420); SDL_SetRenderDrawBlendMode(G.r, SDL_BLENDMODE_BLEND); char* bp = SDL_GetBasePath(); string dir = string(bp ? bp : "")+"assets/"; SDL_free(bp); if (!G.load(dir)) { fprintf(stderr, "Artwork not found: %s\n", dir.c_str()); return 1; }
   if (!loadSky(dir)) { fprintf(stderr, "Sky artwork not found: %s\n", dir.c_str()); return 1; }
   if (SDL_Surface* ic = SDL_LoadBMP((dir+"icon.bmp").c_str())) { SDL_SetWindowIcon(win, ic); SDL_FreeSurface(ic); }
   { std::vector<unsigned char> b(128*128*4); for (int y = 0; y < 128; y++) for (int x = 0; x < 128; x++) { double d = (std::hypot(x-63.5, y-63.5)-4)/60, a = d < 0 ? .15 : d < .5 ? .15-.2*d : d < 1 ? .1-.1*d : 0; unsigned char* p = &b[(y*128+x)*4]; p[0] = 255; p[1] = 165; p[2] = 60; p[3] = (unsigned char)(a*255); } glow = SDL_CreateTexture(G.r, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STATIC, 128, 128); SDL_UpdateTexture(glow, nullptr, b.data(), 512); SDL_SetTextureBlendMode(glow, SDL_BLENDMODE_ADD); }
   if (!shots.empty()) { testing = true; prefs = shots+"/"; testSave(shots); } else if (char* p = SDL_GetPrefPath("Underlands", "Underlands")) { prefs = p; SDL_free(p); }
-  { string t; J c; if (readFile(prefs+"settings.json", t) && J::parse(t, c) && c.t == J::Obj) conf = c; } if (conf["flag"].s == "az") pl.flag = "az"; snd.mute = conf["mute"].yes(); if (steam.on) pl.name = steam.name; pl.x = SPAWN*T+16; pl.y = GY*T; SDL_StopTextInput(); if (shots.empty()) snd.open(); resize(); centerCam = true;
+  { string t; J c; if (readFile(prefs+"settings.json", t) && J::parse(t, c) && c.t == J::Obj) conf = c; } if (conf["flag"].s == "az") pl.flag = "az"; snd.mute = conf["mute"].yes(); if (steam.on) pl.name = steam.name; if (!goWorld.empty()) { titleOpen = false; enteredGame = true; } pl.x = spawnX*T+16; pl.y = (spawnY+1)*T; SDL_StopTextInput(); if (shots.empty()) snd.open(); resize(); centerCam = true;
   if (off) goOffline(); else ws.start(host, port, useTls); int code = 0;
   if (!shots.empty()) code = selfcheck(shots); else { bool fine = false; Uint64 last = SDL_GetPerformanceCounter(); while (!quitting) { SDL_Event e; while (SDL_PollEvent(&e)) onEvent(e); Uint64 n = SDL_GetPerformanceCounter(); double real = double(n-last)/SDL_GetPerformanceFrequency(); last = n; frame(std::min(.04, real)); if (!noUpdate && !fine && secs() > 4) { fine = true; upd.healthy(); } SDL_RenderPresent(G.r); if (real < .002) SDL_Delay(4); } }
   saveLocal(); ws.close(); snd.close(); steam.stop(); upd.finish(); if (!noUpdate) upd.healthy(); SDL_Quit();

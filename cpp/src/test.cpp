@@ -181,7 +181,34 @@ int main() {
     tell(4, J::obj({{"t","hi"}, {"session",s}})); CHECK(last(4, "hello")["acc"].s == "Ayla" && !b.conns.count(1)); J v; CHECK(J::parse(b.save().str(), v)); const std::string all = b.save().str(); CHECK(all.find(s) == std::string::npos); Hub c(env(), v); c.signUps = true; now += 300; c.handle(1, J::obj({{"t","hi"}, {"session",s}})); CHECK(last(1, "hello")["acc"].s == "Ayla" && c.accountOf("ayla")->hash == "hash");
     tell(4, J::obj({{"t","logout"}, {"session",s}, {"token",""}})); CHECK(last(4, "hello")["acc"].s.empty() && last(4, "hello")["name"].s != "Ayla"); tell(5, J::obj({{"t","hi"}, {"session",s}})); CHECK(last(5, "auth")["gone"].yes()); b.signIn(5, "ayla"); CHECK(last(5, "hello")["acc"].s == "Ayla" && last(5, "hello")["gems"].i() == 777 && last(5, "auth")["session"].s != s); for (auto& q : sent) CHECK(q.second.str().find(tok) == std::string::npos);
     for (int n = 0; n < 9; n++) { now += 300; b.signIn(5, "ayla"); } CHECK(b.accountOf("ayla")->open.size() == 5); now += 91*864e5; tell(6, J::obj({{"t","hi"}, {"session",last(5, "auth")["session"].s}})); CHECK(last(6, "auth")["gone"].yes()); }
+  // diamond flashaxe, door mover, world clearer, guest nick
+  { worldSize(false); sent.clear(); Hub b(env()); auto tell = [&](int id, J m) { now += 400; b.handle(id, m); };
+    tell(1, J::obj({{"t","hi"}, {"token",""}, {"nick","guys"}})); CHECK(b.conns[1].name == "guys" && last(1, "hello")["name"].s == "guys");
+    tell(1, J::obj({{"t","nick"}, {"name","admin"}})); CHECK(b.conns[1].name == "Guest");
+    tell(1, J::obj({{"t","nick"}, {"name","guys"}})); CHECK(b.conns[1].name == "guys" && last(1, "nick")["name"].s == "guys");
+    tell(1, J::obj({{"t","enter"}, {"w","ARENA"}}));
+    World& w = *b.worlds["ARENA"]; Player& p = w.players.at(1); auto& inv = p.prof->inv;
+    CHECK(itemPower(DIAMOND_FLASH) == 7);
+    inv[DIAMOND_FLASH] = 1; tell(1, J::obj({{"t","wear"}, {"item",DIAMOND_FLASH}})); CHECK(World::strength(p) == 7);
+    const int hx = SPAWN+2, hy = GY; w.map[hy*WW+hx] = 11; // Gold Ore (hp=6) -> 1 hit with Diamond Flashaxe
+    tell(1, J::obj({{"t","hit"}, {"i",hx}, {"j",hy}})); CHECK(w.map[hy*WW+hx] == 0);
+    // Door Mover & World Clearer require World Lock ownership
+    inv[DOOR_MOVER] = 2; inv[WORLD_CLEARER] = 2; inv[LOCK] = 1;
+    const int nx = SPAWN-2, ny = GY-2; w.map[ny*WW+nx] = 0; w.map[(ny+1)*WW+nx] = 1;
+    tell(1, J::obj({{"t","use"}, {"i",nx}, {"j",ny}, {"item",DOOR_MOVER}})); CHECK(w.spawnX == SPAWN && inv[DOOR_MOVER] == 2);
+    tell(1, J::obj({{"t","use"}, {"i",SPAWN-1}, {"j",GY-1}, {"item",LOCK}})); CHECK(w.ownerToken == p.token);
+    tell(1, J::obj({{"t","use"}, {"i",nx}, {"j",ny}, {"item",DOOR_MOVER}}));
+    CHECK(w.spawnX == nx && w.spawnY == ny && w.map[ny*WW+nx] == DOOR && w.map[(ny+1)*WW+nx] == BEDROCK && w.map[(GY-1)*WW+SPAWN] == 0 && inv[DOOR_MOVER] == 1 && last(1, "spawn")["x"].i() == nx);
+    tell(2, J::obj({{"t","hi"}, {"token",""}})); tell(2, J::obj({{"t","enter"}, {"w","ARENA"}}));
+    CHECK(w.players.at(2).x == nx*T+16 && last(2, "welcome")["spawn"].a[0].i() == nx && last(2, "welcome")["spawn"].a[1].i() == ny);
+    J sv; CHECK(J::parse(b.save().str(), sv)); Hub b2(env(), sv); World& w2 = *b2.worlds["ARENA"];
+    CHECK(w2.spawnX == nx && w2.spawnY == ny);
+    // World Clearer removes dirt/rocks/walls/trees/water, keeping bedrock, locks, and Main Door
+    w.map[(GY-1)*WW+SPAWN+3] = 1; w.bg[(GY-1)*WW+SPAWN+3] = CAVE; w.trees[(GY-1)*WW+SPAWN+4] = {1, now+5000, 3, false};
+    tell(1, J::obj({{"t","clearworld"}}));
+    CHECK(inv[WORLD_CLEARER] == 1 && w.map[(GY-1)*WW+SPAWN+3] == 0 && w.bg[(GY-1)*WW+SPAWN+3] == 0 && w.trees.empty() && w.map[ny*WW+nx] == DOOR && w.map[(ny+1)*WW+nx] == BEDROCK && w.map[(GY-1)*WW+SPAWN-1] == LOCK && w.map[(WH-1)*WW+SPAWN] == BEDROCK && last(1, "sync"));
+    worldSize(true); }
   // junk must never crash it
-  std::mt19937 g(7); const char* as[] = {"ask","ask","offer","offer","ok","back","cancel"}; const char* ks[] = {"p","chat","buy","wear","trash","toss","hit","use","enter","flag","hi","exit","trade","trade","access","look","gate","tune","go","fuse","cook","empty","mod","sell","smack","cast","logout"}; for (int n = 0; n < 200000; n++) { auto v = [&]() -> J { switch (g()%7) { case 0: return J(); case 1: return int(g()%700)-100; case 2: return 1e300; case 3: return "START"; case 4: return J::list({1,"x",3}); case 5: return -.5; default: return int(g()%60); } }; J s = J::arr(); for (unsigned c = g()%11; c--;) s.push(v()); now += 50; h.handle(1+g()%3, J::obj({{"t",ks[g()%std::size(ks)]}, {"s",g()%2 ? s : v()}, {"i",v()}, {"j",v()}, {"item",v()}, {"n",v()}, {"id",v()}, {"w",v()}, {"flag",v()}, {"token",v()}, {"a",as[g()%7]}, {"v",v()}, {"to",v()}, {"label",v()}, {"open",v()}})); if (n%50 == 0) { sent.clear(); h.tick(); } }
+  std::mt19937 g(7); const char* as[] = {"ask","ask","offer","offer","ok","back","cancel"}; const char* ks[] = {"p","chat","buy","wear","trash","toss","hit","use","enter","flag","hi","exit","trade","trade","access","look","gate","tune","go","fuse","cook","empty","mod","sell","smack","cast","logout","clearworld","nick"}; for (int n = 0; n < 200000; n++) { auto v = [&]() -> J { switch (g()%7) { case 0: return J(); case 1: return int(g()%700)-100; case 2: return 1e300; case 3: return "START"; case 4: return J::list({1,"x",3}); case 5: return -.5; default: return int(g()%60); } }; J s = J::arr(); for (unsigned c = g()%11; c--;) s.push(v()); now += 50; h.handle(1+g()%3, J::obj({{"t",ks[g()%std::size(ks)]}, {"s",g()%2 ? s : v()}, {"i",v()}, {"j",v()}, {"item",v()}, {"n",v()}, {"id",v()}, {"w",v()}, {"flag",v()}, {"token",v()}, {"a",as[g()%7]}, {"v",v()}, {"to",v()}, {"label",v()}, {"open",v()}})); if (n%50 == 0) { sent.clear(); h.tick(); } }
   std::cout << "kurallar tamam\n";
 }

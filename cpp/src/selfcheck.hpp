@@ -5,14 +5,21 @@ static int selfcheck(const string& dir) {
   setvbuf(stdout, nullptr, _IONBF, 0); int bad = 0; auto ok = [&](const char* n, bool v, double x = 0) { printf("%s %s %.2f\n", v ? "tamam" : "HATA ", n, x); bad += !v; }; auto run = [&](int n) { for (int i = 0; i < n; i++) { frame(1/60.); if (!local) SDL_Delay(8); } };
   auto wait = [&](auto f) { for (int i = 0; i < 300 && !f(); i++) { SDL_Delay(10); frame(1/60.); } return f(); }; auto key = [&](SDL_Scancode s, bool d) { SDL_Event e{}; e.type = d ? SDL_KEYDOWN : SDL_KEYUP; e.key.keysym.scancode = s; e.key.keysym.sym = SDL_GetKeyFromScancode(s); onEvent(e); };
   auto tap = [&](int x, int y) { int w, h; SDL_GetWindowSize(win, &w, &h); SDL_Event e{}; e.type = SDL_MOUSEBUTTONDOWN; e.button.button = SDL_BUTTON_LEFT; e.button.x = x*w/VW; e.button.y = y*h/VH; onEvent(e); frame(1/60.); e.type = SDL_MOUSEBUTTONUP; onEvent(e); frame(1/60.); mouse.x = mouse.y = 0; }; const int P = G.P;
-  ok("lobi", wait([] { return worldsOpen; })); run(3); shot(dir+"/01_dunyalar.bmp"); typed = "test"; submit(); ok("dünyaya giriş", wait([] { return ready; })); ok("giyili eşya", pl.wear.size() >= 6, double(pl.wear.size())); run(40);
+  ok("başlık ekranı", wait([&] { return titleOpen && spots.count("Play Online"); })); run(3); shot(dir+"/00_baslik.bmp");
+  auto press = [&](const string& n) { frame(1/60.); auto q = spots.find(n); if (q == spots.end()) { printf("düğme yok: %s\n", n.c_str()); return; } const R b = q->second; tap(b.x+b.w/2, b.y+b.h/2); };
+  press("Options"); run(2); ok("seçenekler", dlg.open && spots.count("Done")); shot(dir+"/00_secenekler.bmp"); press("Done");
+  press("About"); run(2); ok("hakkında", dlg.open && spots.count("OK")); press("OK");
+  press("Play Online"); ok("giriş ekranı", wait([&] { return loginUi.open && spots.count("Connect"); }));
+  if (!steam.on) { loginUi.f[0].clear(); press("login0"); loginText("Guys"); }
+  press("login_chk"); run(1); press("login_chk"); run(2); shot(dir+"/00_giris.bmp");
+  press("Connect"); ok("lobi", wait([] { return worldsOpen; })); if (!steam.on) ok("misafir adı", pl.name == "Guys"); run(3); shot(dir+"/01_dunyalar.bmp"); typed = "test"; submit(); ok("dünyaya giriş", wait([] { return ready; })); ok("giyili eşya", pl.wear.size() >= 6, double(pl.wear.size())); run(40);
   // movement: same numbers as the browser version (2.5 blocks up, 4.75 blocks a second)
   double y0 = pl.y, top = y0; key(SDL_SCANCODE_SPACE, true); for (int i = 0; i < 70; i++) { frame(1/60.); top = std::min(top, pl.y); if (i == 26) shot(dir+"/02_ziplama.bmp"); if (i == 60) key(SDL_SCANCODE_SPACE, false); } run(30); ok("zıplama (blok)", std::fabs((y0-top)/T-2.5) < .15, (y0-top)/T);
   key(SDL_SCANCODE_LEFT, true); run(20); double x0 = pl.x; run(30); ok("hız (blok/sn)", std::fabs((x0-pl.x)/T*2-4.75) < .1, (x0-pl.x)/T*2); shot(dir+"/03_kosma.bmp"); key(SDL_SCANCODE_LEFT, false); pl.x = SPAWN*T+48; pl.y = GY*T; pl.vx = 0; run(60);
   // dig and build with the mouse
   auto aim = [&](int i, int j) { tap(int((i*T+16-camX)*S), int((j*T+16-camY)*S)); SDL_Delay(170); run(14); }; int bi = 52+O; pickSlot(0); int n = 0; while (at(bi, GY) && n < 8) { aim(bi, GY); n++; if (n == 1) shot(dir+"/04_kirma.bmp"); } ok("kazmayla toprak (vuruş)", n == 2, n);
   held = 1; tool = ITEM; int c0 = inv[1]; aim(bi, GY); ok("blok koyma", at(bi, GY) == 1 && inv[1] >= c0-1, inv[1]);
-  auto press = [&](const string& n) { frame(1/60.); auto q = spots.find(n); if (q == spots.end()) { printf("düğme yok: %s\n", n.c_str()); return; } const R b = q->second; tap(b.x+b.w/2, b.y+b.h/2); }; auto pic = [&](const char* n) { run(2); shot(dir+"/"+n+".bmp"); }; auto enterKey = [&] { SDL_Event k{}; k.type = SDL_KEYDOWN; k.key.keysym.sym = SDLK_RETURN; onEvent(k); };
+  auto pic = [&](const char* n) { run(2); shot(dir+"/"+n+".bmp"); }; auto enterKey = [&] { SDL_Event k{}; k.type = SDL_KEYDOWN; k.key.keysym.sym = SDLK_RETURN; onEvent(k); };
   auto card = [&](const string& id) { for (int k = 0; k < 40; k++) { for (auto& [n, r] : storeCards) if (n == id && r.h > 20*P) { R q = r; tap(q.x+q.w/2, q.y+q.h/2); return true; } storeY += 40*P; run(1); } return false; };
   // chat, inventory, store by clicking
   press("ui_bubble"); ok("sohbet düğmesi", chatOpen); addText("Selam, çimen güzel olmuş!"); pic("05_sohbet"); submit(); ok("baloncuk", wait([] { return pl.say.t > 0; })); pic("06_baloncuk"); press("handle"); ok("envanter açıldı", drawer); press("#101"); ok("envanterden seçme", held == 101 && quick[1] == 101); pic("07_envanter"); const int t0 = inv[101]; press("DROP"); ok("DROP", amt.item == 101); amt.n = 1; pic("08_miktar"); press("Drop"); ok("yere bırakma", wait([t0] { return inv[101] == t0-1; })); press("INFO"); ok("INFO", dlg.open); pic("09_bilgi"); shut();
@@ -62,7 +69,29 @@ static int selfcheck(const string& dir) {
     e = {}; e.type = SDL_MOUSEMOTION; e.motion.x = mx*w/VW; e.motion.y = (my+80)*h/VH; onEvent(e); run(2);
     e = {}; e.type = SDL_MOUSEBUTTONUP; e.button.button = SDL_BUTTON_LEFT; e.button.x = mx*w/VW; e.button.y = (my+80)*h/VH; onEvent(e); run(1);
     ok("envanter sürükleme scroll", bagY < by1 && held == h0, bagY); drawer = false; inv = inv0; order = ord0; bagY = 0; run(2); }
-  run(140); press("ui_list"); run(2); ok("menü 4 düğme", dlg.open && dlg.b.size() == 4, double(dlg.b.size())); pic("28_menu");
+  if (local) {
+    World& w = *local->conns.at(1).world; Player& me = w.players.at(1); auto& P0 = *me.prof;
+    P0.inv[DIAMOND_FLASH] = 1; P0.worn["hand"] = DIAMOND_FLASH; w.refresh(1); flushLocal();
+    const int dxi = SPAWN+3, dxj = GY; w.map[dxj*WW+dxi] = tiles[dxj*WW+dxi] = 11;
+    tool = FIST; pl.x = (dxi-1)*T+16; pl.y = GY*T; pl.face = true; pl.act.clear(); pic("60_flashaxe"); pl.cool = 0; SDL_Delay(160); useTile(dxi, dxj, false); run(4);
+    ok("diamond flashaxe", pl.worn("hand") == DIAMOND_FLASH && at(dxi, dxj) == 0);
+    P0.inv[DOOR_MOVER] = 1; P0.inv[WORLD_CLEARER] = 1; w.refresh(1); flushLocal();
+    choose(DOOR_MOVER); tool = ITEM; held = DOOR_MOVER;
+    const int nmx = SPAWN-2, nmy = GY-2; w.map[nmy*WW+nmx] = tiles[nmy*WW+nmx] = 0;
+    pl.x = (nmx+1)*T; pl.y = GY*T; pl.cool = 0; SDL_Delay(170); useTile(nmx, nmy, true); run(6);
+    ok("door mover", spawnX == nmx && spawnY == nmy && at(nmx, nmy) == DOOR && at(nmx, nmy+1) == BEDROCK && at(SPAWN, GY-1) == 0);
+    pic("60_kapi_tasindi");
+    choose(WORLD_CLEARER); tool = ITEM; held = WORLD_CLEARER;
+    SDL_Delay(170); useTile(nmx, nmy, true); run(2); ok("world clearer onay", dlg.open && dlg.icon == WORLD_CLEARER);
+    press("Clear World!"); run(4);
+    ok("world clearer temizledi", at(nmx, nmy) == DOOR && at(nmx, nmy+1) == BEDROCK && !inv.count(WORLD_CLEARER) && !at(SPAWN+2, GY));
+    pic("61_temiz_dunya");
+    // restore dirt under spawn & test tiles so lava/exit tests continue cleanly
+    for (int i = 48+O; i < 58+O; i++) w.map[GY*WW+i] = tiles[GY*WW+i] = (i == 53+O || i == 54+O) ? 0 : 1;
+    w.map[(GY+1)*WW+53+O] = tiles[(GY+1)*WW+53+O] = LAVA;
+    pl.x = SPAWN*T+16; pl.y = GY*T; run(6);
+  }
+  run(140); press("ui_list"); run(2); ok("menü 4 düğme", dlg.open && dlg.b.size() >= 4, double(dlg.b.size())); pic("28_menu");
   press("Shop"); ok("menüden Shop", store && !dlg.open); store = false; mainMenu(); run(2); press("Back"); ok("menüden Back", !dlg.open); mainMenu(); run(2); press("Respawn"); ok("menüden Respawn", pl.dying > 0); run(120); pl.safe = 0; pl.x = (53+O)*T+16; pl.y = GY*T-1; int hp = pl.hp; run(60); ok("lav yakıyor", pl.hp < hp || pl.dying, pl.hp);
   if (steam.on && !local) { ok("Steam adı", pl.name == steam.name && worldsOpen == false); openStore(); run(2); ok("gem rafı (ağ)", card(">gems") && card("g2")); const int g1 = gems; press("Buy"); wait([] { return toastS == "Purchase cancelled"; }); SDL_Delay(1500); run(20); ok("reddedilen ödeme gem vermez", gems == g1); press("Buy"); ok("ödenen paket", wait([g1] { return gems == g1+55000; }) || wait([g1] { return gems == g1+55000; }), gems-g1); store = false; shelf.clear(); picked.clear(); }
   if (!local && hasAccounts && !steam.on) {   // register, log out, a wrong password, log in

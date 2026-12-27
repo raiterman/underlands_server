@@ -43,6 +43,13 @@ inline bool sockWouldBlock() { return errno == EAGAIN || errno == EWOULDBLOCK ||
 #ifdef UNDERLANDS_TLS
 #include <openssl/err.h>
 #include <openssl/ssl.h>
+#if defined(__APPLE__)
+#include <TargetConditionals.h>
+#if TARGET_OS_IPHONE
+#include <CoreFoundation/CoreFoundation.h>
+#include <Security/Security.h>
+#endif
+#endif
 #endif
 
 inline double nowMs() { return double(std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count()); }
@@ -89,8 +96,47 @@ inline int unframe(std::string& buf, int& op, std::string& body, size_t limit, b
 }
 
 #ifdef UNDERLANDS_TLS
+#if defined(__APPLE__) && TARGET_OS_IPHONE
+inline int iosVerifyCert(X509_STORE_CTX* store, void*) {
+  SSL* ssl = static_cast<SSL*>(X509_STORE_CTX_get_ex_data(store, SSL_get_ex_data_X509_STORE_CTX_idx()));
+  const char* host = ssl ? SSL_get_servername(ssl, TLSEXT_NAMETYPE_host_name) : nullptr;
+  STACK_OF(X509)* chain = X509_STORE_CTX_get0_untrusted(store);
+  if (!chain || sk_X509_num(chain) <= 0) return 0;
+  CFMutableArrayRef arr = CFArrayCreateMutable(kCFAllocatorDefault, 0, &kCFTypeArrayCallBacks);
+  if (!arr) return 0;
+  for (int i = 0; i < sk_X509_num(chain); i++) {
+    unsigned char* der = nullptr;
+    int len = i2d_X509(sk_X509_value(chain, i), &der);
+    if (len > 0 && der) {
+      CFDataRef data = CFDataCreate(kCFAllocatorDefault, der, len);
+      OPENSSL_free(der);
+      SecCertificateRef cert = data ? SecCertificateCreateWithData(kCFAllocatorDefault, data) : nullptr;
+      if (data) CFRelease(data);
+      if (cert) { CFArrayAppendValue(arr, cert); CFRelease(cert); }
+    }
+  }
+  CFStringRef cfh = host ? CFStringCreateWithCString(kCFAllocatorDefault, host, kCFStringEncodingUTF8) : nullptr;
+  SecPolicyRef pol = SecPolicyCreateSSL(true, cfh);
+  SecTrustRef t = nullptr;
+  bool ok = CFArrayGetCount(arr) > 0 && pol && SecTrustCreateWithCertificates(arr, pol, &t) == errSecSuccess && t && SecTrustEvaluateWithError(t, nullptr);
+  if (t) CFRelease(t);
+  if (pol) CFRelease(pol);
+  if (cfh) CFRelease(cfh);
+  CFRelease(arr);
+  return ok ? 1 : 0;
+}
+#endif
 // the system's list of certificate authorities, wherever this machine keeps it
-inline bool trust(SSL_CTX* c) { SSL_CTX_set_default_verify_paths(c); for (const char* p : {"/etc/ssl/cert.pem", "/etc/ssl/certs/ca-certificates.crt"}) if (access(p, R_OK) == 0) SSL_CTX_load_verify_locations(c, p, nullptr); ERR_clear_error(); SSL_CTX_set_verify(c, SSL_VERIFY_PEER, nullptr); return true; }
+inline bool trust(SSL_CTX* c) {
+  SSL_CTX_set_default_verify_paths(c);
+  for (const char* p : {"/etc/ssl/cert.pem", "/etc/ssl/certs/ca-certificates.crt"}) if (access(p, R_OK) == 0) SSL_CTX_load_verify_locations(c, p, nullptr);
+  ERR_clear_error();
+  SSL_CTX_set_verify(c, SSL_VERIFY_PEER, nullptr);
+#if defined(__APPLE__) && TARGET_OS_IPHONE
+  SSL_CTX_set_cert_verify_callback(c, iosVerifyCert, nullptr);
+#endif
+  return true;
+}
 #endif
 // WebSocket client, polled once a frame; never blocks after the address lookup
 class Client {

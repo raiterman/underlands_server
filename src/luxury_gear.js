@@ -401,6 +401,30 @@ function makeScythe(pal) {
   return [7, -10, 9, g, pal];
 }
 
+function makeFlashaxe(pal) {
+  const g = [
+    '..oooo............',
+    '.owwwlo..oooo.....',
+    'owccwcwoowccwo....',
+    'owcwwwcwwcwwwlo...',
+    '.olccwwggwwcclo...',
+    '..olmmgddgmccmo...',
+    '.oocmmdggdcmooo...',
+    'owwcmoogdddo......',
+    'owwwo...ogddo.....',
+    'owlo.....ogddo....',
+    '.ooo......ogddo...',
+    '...........ogddo..',
+    '............ogddo.',
+    '.............ogddo',
+    '..............ogdo',
+    '...............ogo',
+    '................oo',
+    '..................',
+  ];
+  return [7, -10, 9, g, pal];
+}
+
 function makeHammer(pal) {
   const g = [
     '.ooooooooo........',
@@ -978,6 +1002,23 @@ function getLuxuryDefs() {
   for (const [name, price, rare, part] of moreHats) {
     const id = alloc();
     defs.push({ id, name, slot:'head', cat:'hair', price, rare, info:`Collector's ${name.toLowerCase()}.`, part, iconFromPart:true });
+  }
+
+  // Diamond Flashaxe (ID 807, preserves all existing luxury IDs 278..806)
+  {
+    const id = alloc();
+    defs.push({
+      id,
+      name: 'Diamond Flashaxe',
+      slot: 'hand',
+      cat: 'one',
+      price: 1200000,
+      rare: 750,
+      power: 7,
+      info: 'Crystal lightning double-axe. Breaks blocks 7x faster and throws stars!',
+      part: makeFlashaxe({ o:'#0a2a48', w:'#ffffff', c:'#64f8ff', l:'#b8ffff', m:'#28b0f0', g:'#ffe050', d:'#307098' }),
+      iconFromPart: true,
+    });
   }
 
   return { defs, extraDyes: EXTRA_DYES };

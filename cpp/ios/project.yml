@@ -1,0 +1,94 @@
+name: BonkWorlds
+options:
+  bundleIdPrefix: az.octotech
+  deploymentTarget:
+    iOS: "15.0"
+settings:
+  base:
+    IPHONEOS_DEPLOYMENT_TARGET: "15.0"
+    ARCHS: arm64
+    ONLY_ACTIVE_ARCH: YES
+    IOS_DEPS_PREFIX: "/Users/ali_new/.gemini/antigravity/brain/725d5180-c915-436d-b929-19fccd36b319/scratch/ios_deps/prefix"
+    MARKETING_VERSION: "1.7"
+    CURRENT_PROJECT_VERSION: "7"
+targets:
+  BonkWorlds:
+    type: application
+    platform: iOS
+    deploymentTarget: "15.0"
+    sources:
+      - path: ../src/main.cpp
+      - path: ios_bridge.mm
+      - path: Icons/AppIcon60x60@2x.png
+      - path: Icons/AppIcon60x60@3x.png
+      - path: Icons/AppIcon76x76@2x~ipad.png
+      - path: Icons/AppIcon83.5x83.5@2x~ipad.png
+      - path: ../assets
+        type: folder
+    settings:
+      base:
+        SUPPORTED_PLATFORMS: iphoneos
+        SDKROOT: iphoneos
+        PRODUCT_NAME: Bonk Worlds
+        EXECUTABLE_NAME: underlands
+        PRODUCT_BUNDLE_IDENTIFIER: az.octotech.bonkworlds
+        INFOPLIST_FILE: Info.plist
+        TARGETED_DEVICE_FAMILY: "1,2"
+        CODE_SIGN_STYLE: Automatic
+        DEVELOPMENT_TEAM: HT5KAY979H
+        CODE_SIGN_IDENTITY: "Apple Development"
+        CLANG_CXX_LANGUAGE_STANDARD: c++20
+        CLANG_CXX_LIBRARY: libc++
+        GCC_PREPROCESSOR_DEFINITIONS:
+          - "$(inherited)"
+          - "UNDERLANDS_TLS=1"
+          - "UNDERLANDS_BUILD=7"
+        HEADER_SEARCH_PATHS:
+          - "$(inherited)"
+          - "../src"
+          - "$(IOS_DEPS_PREFIX)/include"
+          - "$(IOS_DEPS_PREFIX)/include/SDL2"
+        LIBRARY_SEARCH_PATHS:
+          - "$(inherited)"
+          - "$(IOS_DEPS_PREFIX)/lib"
+        OTHER_LDFLAGS:
+          - "$(inherited)"
+          - "-lSDL2main"
+          - "-lSDL2"
+          - "-lssl"
+          - "-lcrypto"
+          - "-liconv"
+          - "-framework"
+          - "AVFoundation"
+          - "-framework"
+          - "AudioToolbox"
+          - "-framework"
+          - "CoreAudio"
+          - "-framework"
+          - "CoreBluetooth"
+          - "-framework"
+          - "CoreFoundation"
+          - "-framework"
+          - "CoreGraphics"
+          - "-framework"
+          - "CoreHaptics"
+          - "-framework"
+          - "CoreMedia"
+          - "-framework"
+          - "CoreMotion"
+          - "-framework"
+          - "CoreVideo"
+          - "-framework"
+          - "Foundation"
+          - "-framework"
+          - "GameController"
+          - "-framework"
+          - "Metal"
+          - "-framework"
+          - "OpenGLES"
+          - "-framework"
+          - "QuartzCore"
+          - "-framework"
+          - "Security"
+          - "-framework"
+          - "UIKit"
