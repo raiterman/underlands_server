@@ -221,7 +221,7 @@ static void angle(int i, int j) { if (pl.cool > 0) return; pl.cool = .4; auto l 
 static void die() { if (pl.dying) return; pl.dying = 1.5; act("death"); sfx("die"); }
 static void stepAct(Entity& e, double dt) { e.t += dt; e.squash = std::max(0., e.squash-dt); if (!e.act.empty()) { e.at += dt; auto& a = rig::anim(e.act); if (e.at >= double(a.n)/a.fps+(e.act == "death" ? 1 : 0)) e.act.clear(); } }
 static double S = 4; static int goal = 4, base = 0, zMin = 1, zMax = 9;
-static struct { int x = 0, y = 0, px = 0, py = 0, wheel = 0; bool down = false, up = false, world = false, inside = true; R owner{}; } mouse;
+static struct { int x = 0, y = 0, px = 0, py = 0, wheel = 0; double wheelF = 0; bool down = false, up = false, world = false, inside = true; R owner{}; } mouse;
 static std::pair<double, double> toWorld(int x, int y) { return {x/S+camX, y/S+camY}; }
 // pets trot or fly after their owner without a leash; rainbow pets emit a colorful trail
 static void stepPet(Entity& e, double dt) {
@@ -282,7 +282,7 @@ static void step(double dt) {
 // ---------- drawing the world, one art pixel at a time, into a small texture ----------
 static void view() { int w = int(std::ceil(VW/S)), h = int(std::ceil(VH/S)); if (w == W && h == H && low) return; double ox = camX+W/2., oy = camY+H*.6; W = w; H = h; if (low) SDL_DestroyTexture(low); low = SDL_CreateTexture(G.r, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_TARGET, W, H); SDL_SetTextureBlendMode(low, SDL_BLENDMODE_NONE); camX = ox-W/2.; camY = oy-H*.6; }
 static void setZoom(double z) { goal = std::clamp(int(std::round(z)), zMin, zMax); }
-static void resize() { SDL_GetRendererOutputSize(G.r, &VW, &VH); int ww, wh; SDL_GetWindowSize(win, &ww, &wh); G.P = std::max(1, int(std::round(2.*VW/std::max(1, ww)))); double ratio = base ? double(goal)/base : 1; base = std::max(1, int(std::round(std::min(VW/210., VH/232.)))); zMin = std::max({1, int(std::ceil(std::max(double(VW)/(WW*T), double(VH)/(WH*T)))), int(std::round(base*.4))}); zMax = std::max(zMin+3, int(std::round(base*2.5))); setZoom(base*ratio); S = goal; view(); }
+static void resize() { SDL_GetRendererOutputSize(G.r, &VW, &VH); G.P = std::clamp(int(std::round(std::min(VW/410., VH/250.))), 1, 8); double ratio = base ? double(goal)/base : 1; base = std::max(1, int(std::round(std::min(VW/240., VH/265.)))); zMin = std::max({1, int(std::ceil(std::max(double(VW)/(WW*T), double(VH)/(WH*T)))), int(std::round(base*.4))}); zMax = std::max(zMin+3, int(std::round(base*2.5))); setZoom(base*ratio); S = goal; view(); }
 static rig::Pose poseNow(const Entity& e) {
   using namespace rig; auto fr = [](const char* n, double t, bool loop = false) -> const Frame& { auto& a = anim(n); int i = std::max(0, int(t*a.fps)); return a.f[loop ? i%a.n : std::min(i, a.n-1)]; }; Pose p{}; auto put = [&](const Frame& f) { static_cast<Frame&>(p) = f; };
   if (!e.act.empty() && e.act != "punch") { put(fr(e.act.c_str(), e.at)); return p; }
@@ -346,8 +346,28 @@ static const char* const* tagGlyph(char c) { static const std::map<char, std::ve
   {'0',{".###.","##.##","##.##","##.##","##.##","##.##",".###."}},{'1',{".##","###",".##",".##",".##",".##",".##"}},{'2',{"####.","...##","...##",".###.","##...","##...","#####"}},{'3',{"####.","...##","...##",".###.","...##","...##","####."}},{'4',{"##.##","##.##","##.##","#####","...##","...##","...##"}},
   {'5',{"#####","##...","####.","...##","...##","...##","####."}},{'6',{".###.","##...","##...","####.","##.##","##.##",".###."}},{'7',{"#####","...##","...##","..##.","..##.",".##..",".##.."}},{'8',{".###.","##.##","##.##",".###.","##.##","##.##",".###."}},{'9',{".###.","##.##","##.##",".####","...##","...##",".###."}}}; auto i = F.find(c); return i == F.end() ? nullptr : i->second.data(); }
 static int headTop(const Entity& e) { int h = e.worn("head"), r = e.worn("hair"); int t = h == 242 ? 59 : (h == CROWN || h == 243 || h == 245 || h == 247) ? 56 : (h == 211 || h == 244 || h == 246 || h == 248) ? 55 : h ? 50 : 47; if (auto* l = luxWear(h)) t = std::max(t, l->headTop); int rt = r == 240 ? 55 : (r >= 227 && r <= 229) || r == 237 || r == 238 ? 52 : r ? 49 : 47; if (auto* l = luxWear(r)) rt = std::max(rt, l->headTop); return std::max(t, rt); }
-// names in the same small letters as the rest of the interface, whatever the zoom
-static void drawTag(const Entity& e) { const int f = G.small(), k = std::max(1, int(std::lround(8.*f/12))); const R& g = G.get(e.mod ? "flag_mod" : "flag_"+e.flag); const int w = Gfx::width(e.name, f), y = int((e.y-camY-headTop(e)+11)*S)-8*f, x = int((e.x-camX)*S)-(w+g.w*k+3*f)/2, a = e.hidden ? 130 : 255; G.alpha(a); G.draw(g, x, y+(7*f-g.h*k)/2, g.w*k, g.h*k); G.alpha(255); G.text(e.name, x+g.w*k+3*f, y, f, e.mod ? 0x7cf0ff : 0xffffff, 0x10161c, a); }
+// Growtopia-style crisp username + bordered flag badge, scaled cleanly with zoom and HUD density
+static int tagScale() { const int P = G.P; return std::clamp(int(std::lround(double(P)*S/std::max(1, base))), std::max(2, P*2/3), P+2); }
+static R tagBounds(const Entity& e) {
+  const int f = tagScale(); const R& g = G.get(e.mod ? "flag_mod" : "flag_"+e.flag);
+  const int k = std::max(1, int(std::lround(9.5*f/std::max(1, g.h)))), fw = g.w*k, fh = g.h*k, b = std::max(1, f/2);
+  const int w = std::max(0, Gfx::width(e.name, f)-(f+1)/2), tagH = std::max(9*f, fh+2*b)+2, totW = b+fw+3*f+w+b;
+  const int topY = int((e.y-camY-headTop(e)+10)*S)-tagH-std::max(4, f);
+  return {int((e.x-camX)*S)-totW/2, topY, totW, tagH};
+}
+static void drawTag(const Entity& e) {
+  const int f = tagScale(); const R& g = G.get(e.mod ? "flag_mod" : "flag_"+e.flag);
+  const int k = std::max(1, int(std::lround(9.5*f/std::max(1, g.h)))), fw = g.w*k, fh = g.h*k, b = std::max(1, f/2);
+  const R tb = tagBounds(e); const int a = e.hidden ? 130 : 255, fx = tb.x+b, fy = tb.y+(tb.h-fh)/2, ty = tb.y+(tb.h-7*f)/2;
+  const bool isOwner = !owner.empty() && ((&e == &pl && mine) || (&e != &pl && e.name == owner));
+  const bool hasAccess = (&e == &pl && !mine && can) || std::any_of(friendsL.begin(), friendsL.end(), [&](const J& q) { return !q["name"].s.empty() && q["name"].s == e.name; });
+  const unsigned nc = e.mod ? 0x6ee8ff : isOwner ? 0x5eff4c : hasAccess ? 0xb4ff78 : 0xffffff;
+  const int px = std::max(2, f/2), bgA = a*95/255;
+  G.fill(tb.x-px, tb.y, tb.w+2*px, tb.h, 0x08121c, bgA);
+  G.fill(fx-b, fy-b, fw+2*b, fh+2*b, 0x0c141c, a);
+  G.alpha(a); G.draw(g, fx, fy, fw, fh); G.alpha(255);
+  G.text(e.name, fx+fw+3*f, ty, f, nc, 0x10161c, a);
+}
 static bool seeThrough(int k) { return k == GLASS || k == LOCK || k == PLATINUM || k == ATM || k == SUGARCANE || k == CHANDELIER || k == ROULETTE || k == MUSICBOX || k == CRYSTAL || (k > 320 && k < 326) || (k > 340 && k < 346) || (k > 350 && k < 356) || (k > 357 && k < 361) || (k > 365 && k < 371) || k == 372; }
 // soft blocks join up: which sides (and inner corners) of a tile touch air
 static bool isFull(int i, int j) { int k = at(i, j); return solid(k) && k != GLASS && !seeThrough(k); }
@@ -410,10 +430,10 @@ static void bubble(R b, int p, int ax, int a) { auto rr = [&](unsigned c, int x,
 static void drawTalk() {
   for (auto& [id, o] : others) drawTag(o); drawTag(pl);
   // hearts and air, only while something is missing
-  { const int k = G.small(); int y = int((pl.y-camY-headTop(pl)+11)*S)-11*k; auto row = [&](const char* n, int on, int all) { const R& s = G.get(n); y -= (s.h+1)*k; int x = int((pl.x-camX)*S)-all*(s.w+1)*k/2; for (int i = 0; i < all; i++, x += (s.w+1)*k) { G.alpha(i < on ? 255 : 70); G.draw(s, x, y, s.w*k, s.h*k); } G.alpha(255); }; if (pl.hp < 4 && !pl.dying) row("ui_heart", pl.hp, 4); if (pl.breath < .995 && !pl.dying) row("ui_air", int(std::ceil(pl.breath*8)), 8); }
+  { const int k = G.small(); int y = tagBounds(pl).y-3*k; auto row = [&](const char* n, int on, int all) { const R& s = G.get(n); y -= (s.h+1)*k; int x = int((pl.x-camX)*S)-all*(s.w+1)*k/2; for (int i = 0; i < all; i++, x += (s.w+1)*k) { G.alpha(i < on ? 255 : 70); G.draw(s, x, y, s.w*k, s.h*k); } G.alpha(255); }; if (pl.hp < 4 && !pl.dying) row("ui_heart", pl.hp, 4); if (pl.breath < .995 && !pl.dying) row("ui_air", int(std::ceil(pl.breath*8)), 8); }
   const int P = G.P, f = G.small(); for (auto& q : floats) G.center(q.s, int((q.x-camX)*S), int((q.y-camY)*S), f, 0xffffff, 0x10161c, int(255*std::min(1., q.t*2)));
   for (auto& [key, g] : gates) if (!g.label.empty() && std::hypot(key%WW*T+16-pl.x, key/WW*T+16-pl.y) < 7*T) G.center(g.label, int((key%WW*T+16-camX)*S), int((key/WW*T-camY)*S)-10*f, f, 0xfff4c8);
-  std::vector<R> boxes; auto one = [&](const Entity& e) { if (e.say.t <= 0 || deal.s) return; auto L = Gfx::wrap(e.say.s, 95*P, f); int w = 0; for (auto& l : L) w = std::max(w, Gfx::width(l, f)); R b{0, 0, w+10*P, int(L.size())*12*f+6*P}; int ax = int((e.x-camX)*S); b.x = std::clamp(ax-b.w/2, 3*P, std::max(3*P, VW-b.w-3*P)); int y0 = b.y = std::min(int((e.y-camY-headTop(e)+2)*S), int((e.y-camY-headTop(e)+11)*S)-10*f)-b.h-4*P; for (int n = 0; n < 8; n++) { auto o = std::find_if(boxes.begin(), boxes.end(), [&](const R& q) { return SDL_HasIntersection(&q, &b); }); if (o == boxes.end()) break; b.y = o->y-b.h-3*P; } b.y = std::max(3*P, b.y); boxes.push_back(b);
+  std::vector<R> boxes; auto one = [&](const Entity& e) { if (e.say.t <= 0 || deal.s) return; auto L = Gfx::wrap(e.say.s, 95*P, f); int w = 0; for (auto& l : L) w = std::max(w, Gfx::width(l, f)); R b{0, 0, w+10*P, int(L.size())*12*f+6*P}; int ax = int((e.x-camX)*S); b.x = std::clamp(ax-b.w/2, 3*P, std::max(3*P, VW-b.w-3*P)); int y0 = b.y = std::min(int((e.y-camY-headTop(e)+2)*S), tagBounds(e).y)-b.h-4*P; for (int n = 0; n < 8; n++) { auto o = std::find_if(boxes.begin(), boxes.end(), [&](const R& q) { return SDL_HasIntersection(&q, &b); }); if (o == boxes.end()) break; b.y = o->y-b.h-3*P; } b.y = std::max(3*P, b.y); boxes.push_back(b);
     int a = int(255*std::min(1., e.say.t*3)); bubble(b, P, b.y == y0 ? ax : -1, a); for (size_t i = 0; i < L.size(); i++) G.center(L[i], b.x+b.w/2, b.y+4*P+int(i)*12*f+f, f, 0x10161c, -1, a); }; one(pl); for (auto& o : others) one(o.second); }
 
 // ---------- interface ----------
@@ -462,55 +482,108 @@ static void fitMsg(const J& m) {
   if (m["k"].i() == FURNACE) { const auto& h = m["have"].a; if (h.size() != 3) return; const int c = h[0].i(), w = h[1].i(), l = h[2].i(); const bool full = c > 0 && w > 0 && l >= FURNACE_LOVE; auto line = [](int n, int want, const char* s) { return std::to_string(n)+"/"+std::to_string(want)+" "+s; };
     std::vector<Button> b; b.push_back({"Close the Furnace", [key] { shut(); send(spotJ("cook", key)); }, full}); b.push_back({"Take Everything Out", [key] { shut(); send(spotJ("empty", key)); }}); b.push_back({"Leave Open", shut}); return dialog("Furnace", "Inside: "+line(l, FURNACE_LOVE, "Golden Love Blocks, ")+line(c, 1, "Golden Love Crystal, ")+line(w, 1, "Angel Wings. ")+(full ? "Everything is in. Close it!" : "Stand next to it, face it and drop the items in."), b, FURNACE); }
   const int on = m["n"].i(); std::vector<Button> b; for (int n = 1; n <= NTUNES; n++) b.push_back({TUNES[n-1], [key, n] { shut(); J q = spotJ("tune", key); q.set("n", n); send(q); }, n == on}); b.push_back({"Mute", [key] { shut(); J q = spotJ("tune", key); q.set("n", 0); send(q); }}); b.push_back({"Close", shut}); dialog("Music Box", on ? string("Now playing: ")+TUNES[on-1]+"." : "Pick a song. Everyone nearby will hear it.", b, MUSICBOX); }
-// four quick slots: the fist stays first, the last things you picked follow
-constexpr int QFIST = -2, QWRENCH = -3; static int quick[4] = {QFIST, QWRENCH, 0, 0};
+// Growtopia-style quick slots: the fist stays first, the last things you picked follow
+constexpr int QFIST = -2, QWRENCH = -3, NQUICK = 6; static int quick[NQUICK] = {QFIST, QWRENCH, 0, 0, 0, 0};
 static int holding() { return tool == FIST ? QFIST : tool == WRENCH ? QWRENCH : held; }
-static void choose(int q) { if (!q) return; if (q == holding() && isGear(q) && !deal.s) return send(J::obj({{"t","wear"}, {"item",q}})); if (q == QFIST) tool = FIST; else if (q == QWRENCH) tool = WRENCH; else { held = q; tool = ITEM; } named(q == QFIST ? "Fist" : q == QWRENCH ? "Wrench" : itemName(q)); if (std::find(quick, quick+4, q) == quick+4) { quick[3] = quick[2]; quick[2] = quick[1]; quick[1] = q; } }
+static void choose(int q) { if (!q) return; if (q == holding() && isGear(q) && !deal.s) return send(J::obj({{"t","wear"}, {"item",q}})); if (q == QFIST) tool = FIST; else if (q == QWRENCH) tool = WRENCH; else { held = q; tool = ITEM; } named(q == QFIST ? "Fist" : q == QWRENCH ? "Wrench" : itemName(q)); if (std::find(quick, quick+NQUICK, q) == quick+NQUICK) { for (int k = NQUICK-1; k > 1; k--) quick[k] = quick[k-1]; quick[1] = q; } }
 // a double tap turns 100 World Locks into a Platinum Lock and back; the first tap just picks
 static void tapItem(int n) { static int last = 0; static double when = -9; const bool twice = n == last && secs()-when < .45; last = n; when = twice ? -9 : secs(); if (!twice || (n != LOCK && n != PLATINUM) || deal.s) return choose(n); if (n == LOCK && inv[LOCK] < PLATINUM_WORTH) return toast("Collect "+std::to_string(PLATINUM_WORTH)+" World Locks to make a Platinum Lock"); if (serverKnows()) send(J::obj({{"t","fuse"}, {"item",n}})); }
-static void pickSlot(int i) { if (i >= 0 && i < 4) choose(quick[i]); }
+static void pickSlot(int i) { if (i >= 0 && i < NQUICK) choose(quick[i]); }
 static void howMany(int item, decltype(amt.what) what) { amt.item = item; amt.what = what; amt.typed = false; amt.n = what == amt.TRASH ? 1 : inv[item]; }
 static void sendAmt() { const int k = amt.item, n = std::clamp(amt.n, 0, inv.count(k) ? inv[k] : 0); amt.item = 0; if (amt.what == amt.OFFER) deals("offer", J::obj({{"item",k}, {"n",n}})); else if (n) send(J::obj({{"t",amt.what == amt.DROP ? "toss" : "trash"}, {"item",k}, {"n",n}})); }
 static void icon(int n, int x, int y, int box) { const R& s = itemSpr(n); if (!s.w) { int b = isSeed(n) ? n-SEED : n; G.fill(x+box/8, y+box/8, box*3/4, box*3/4, itemCol(b, 1) ? itemCol(b, 1) : 0x203040); G.fill(x+box/6, y+box/6, box*2/3, box*2/3, itemCol(b, 0) ? itemCol(b, 0) : 0x6090c0); return; } int m = std::max(s.w, s.h); double k = m <= 16 ? box/16. : double(box)/m; int w = int(s.w*k), h = int(s.h*k); G.draw(s, x+(box-w)/2, y+(box-h)/2, w, h); }
 static bool textButton(const R& r, const string& s, const char* skin, int line, int f) { spots[s] = r; bool c = click(r), p = mouse.down && same(mouse.owner, r) && over(r); G.tint(p ? 210 : 255); G.panel(skin, r); G.tint(255); G.center(s, r.x+r.w/2, r.y+(r.h-7*f)/2+(p ? G.P : 0), f, 0xffffff, line); return c; }
-static bool iconButton(const string& n, int x, int y, int k) { const R& s = G.get(n); R r{x, y, s.w*k, s.h*k}; spots[n] = r; bool c = click(r); int d = mouse.down && same(mouse.owner, r) ? G.P/2 : 0; G.draw(s, x, y+d, r.w, r.h); return c; }
+static bool hudButton(const string& spot, const string& n, const R& r, const char* frameSkin = nullptr) {
+  spots[spot] = r; const bool c = click(r), p = mouse.down && same(mouse.owner, r) && over(r);
+  const int d = p ? std::max(1, G.P/2) : 0;
+  if (frameSkin) { G.tint(p ? 215 : 255); G.panel(frameSkin, r); G.tint(255); const R& s = G.get(n); const int pad = 3*G.P, iw = std::max(1, r.w-2*pad), ih = std::max(1, r.h-2*pad); const double sc = std::min(double(iw)/std::max(1, s.w), double(ih)/std::max(1, s.h)); const int w = int(std::round(s.w*sc)), h = int(std::round(s.h*sc)); G.draw(s, r.x+(r.w-w)/2, r.y+(r.h-h)/2+d, w, h); }
+  else { G.tint(p ? 225 : 255); G.draw(G.get(n), r.x, r.y+d, r.w, r.h); G.tint(255); }
+  return c;
+}
 static void drawCell(int n, int x, int y, int cnt, bool on, bool check, bool dim = false) {
   const int P = G.P, f = G.small(), b = isSeed(n) ? n-SEED : n; G.draw(!n ? "cell_grey" : check ? "cell_orange" : n < 0 ? "cell_blue" : isGear(n) ? "cell_purple" : isSeed(n) ? "cell_green" : itemLock(b) || n == ATM || itemDecor(b) || isFish(b) ? "cell_tan" : "cell_blue", x, y, P); if (dim) G.alpha(90);
   if (n < 0) G.draw(n == QFIST ? "ui_iFist" : "ui_iWrench", x+2*P, y+2*P, P); else if (n) icon(n, x+2*P, y+2*P, 16*P); G.alpha(255); if (check) { const R& r = G.get("ui_check"); G.draw(r, x+8*P, y+9*P, r.w*P, r.h*P); } if (cnt > 0 && (cnt > 1 || !isGear(n))) { string s = std::to_string(cnt); G.text(s, x+19*P-Gfx::width(s, f), y+18*P-7*f, f); } if (on) G.draw("ui_sel", x-2*P, y-2*P, P); }
-static R bagArea{};
-// quick bar, and the whole inventory below it with its four buttons
+static R bagArea{}; static int hudChatBottom = 0;
+// quick bar, and the scrollable inventory drawer below it with its four buttons
 static void drawBag() {
   const int P = G.P, f = G.small(), c = 21*P, m = 4*P, now = holding(); for (int& q : quick) if (q > 0 && !inv.count(q)) q = 0;
-  for (int k = 1; k < 4; k++) if (!quick[k]) for (int n : order) if (n && std::find(quick, quick+4, n) == quick+4) { quick[k] = n; break; }
-  int hy = VH-c-9*P; const bool tight = VW < 4*c+4*36*P+30*P;
+  for (int k = 1; k < 4; k++) if (!quick[k]) for (int n : order) if (n && std::find(quick, quick+NQUICK, n) == quick+NQUICK) { quick[k] = n; break; }
+  const int qSlots = VW >= NQUICK*c+14*P ? NQUICK : 4;
+  int hy = VH-c-9*P; const bool tight = VW < qSlots*c+4*36*P+30*P;
   if (drawer) { std::vector<int> I{QFIST, QWRENCH}; for (int n : order) if (n) I.push_back(n);
-    const int side = 50*P, cols = std::clamp((VW-2*m-side-16*P)/c, 4, 10), rows = VH < 270*P ? 2 : 3, w = cols*c+15*P, h = rows*c+9*P, x = (VW-w-side-2*P)/2, y = VH-h-m, total = std::max(rows, (int(I.size())+cols-1)/cols)*c, far = total-rows*c; R box{x, y, w, h}, area{x+5*P, y+5*P, cols*c, rows*c}, bar{x+w-9*P, y+5*P, 5*P, rows*c-P}; hy = y-c-10*P; hot.push_back(box); G.panel("panel", box); bagArea = area;
-    if (over(box) && mouse.wheel) { bagY -= mouse.wheel*c/2; mouse.wheel = 0; } if (pressing(bar) && far) bagY = (mouse.y-bar.y)*total/bar.h-rows*c/2; bagY = std::clamp(bagY, 0, far); G.fill(bar.x, bar.y, bar.w, bar.h, 0x103c50, 200); G.fill(bar.x, bar.y+bagY*bar.h/total, bar.w, bar.h*rows*c/total, 0x78c0dc);
-    R clip{area.x-2*P, area.y-2*P, area.w+4*P, area.h+3*P}; SDL_RenderSetClipRect(G.r, &clip); int pick = 0; for (int i = 0; i < total/c*cols; i++) { R q{area.x+i%cols*c, area.y+i/cols*c-bagY, c, c}, seen; if (!SDL_IntersectRect(&q, &area, &seen)) continue; const int n = i < int(I.size()) ? I[i] : 0; int cnt = n > 0 ? inv[n] : 0; if (deal.s && n > 0 && deal.items[0].count(n)) cnt -= deal.items[0][n]; const bool worn = isGear(n) && pl.worn(itemWear(n).c_str()) == n; drawCell(n, q.x, q.y, cnt, false, worn, deal.s && n > 0 && !cnt); if (n) { spots["#"+std::to_string(n)] = seen; if (click(seen)) pick = n; } }
-    for (size_t i = 0; i < I.size(); i++) if (I[i] == now) G.draw("ui_sel", area.x+int(i)%cols*c-2*P, area.y+int(i)/cols*c-bagY-2*P, P); SDL_RenderSetClipRect(G.r, nullptr); if (pick) tapItem(pick);
-    R sb{x+w+2*P, y, side, std::min(h, 84*P)}; if (h < 84*P) sb.h = h; hot.push_back(sb); G.panel("panel", sb); const char* L[] = {"RECYCLE","STORE","DROP","INFO"}; const int bh = (sb.h-10*P-3*P)/4; for (int i = 0; i < 4; i++) if (textButton({sb.x+5*P, sb.y+5*P+i*(bh+P), side-10*P, bh}, L[i], "blue", 0x143848, f)) { if (i == 1) { if (!deal.s) openStore(); } else if (tool != ITEM) toast("Pick an item from your inventory first"); else if (i == 3) itemMenu(held); else if (!deal.s) howMany(held, i ? amt.DROP : amt.TRASH); } }
-  else if (tight) hy -= 36*P+4*P;
-  R box{(VW-4*c-9*P)/2, hy, 4*c+9*P, c+9*P}; hot.push_back(box); { const R& s = G.get("ui_handle"); R r{(VW-s.w*P)/2, hy-7*P, s.w*P, s.h*P}; spots["handle"] = r; if (click(r) && !deal.s) drawer = !drawer; G.draw(s, r.x, r.y, r.w, r.h); if (namedT > 0) G.center(namedS, VW/2, r.y-12*f, f, 0xffffff, 0x10161c, int(255*std::min(1., namedT*3))); }
-  G.panel("panel", box); for (int i = 0; i < 4; i++) { const int n = quick[i]; R q{box.x+5*P+i*c, hy+5*P, c, c}; drawCell(n, q.x, q.y, n > 0 ? inv[n] : 0, n == now, isGear(n) && pl.worn(itemWear(n).c_str()) == n); if (click(q)) tapItem(n); } }
-static void gemCount(int right, int y, double dt) { const int P = G.P; gemPop = std::max(0., gemPop-dt); const int z = gemPop > 0 ? P : 0; const R& g = G.get("ui_gem"); string s = money(gems); G.draw(g, right-17*P-z, y-z, 17*P+2*z, 15*P+2*z); const int f = Gfx::width(s, P) > 60*P ? G.small() : P; G.text(s, right-20*P-Gfx::width(s, f), y+8*P-7*f/2, f); }
+    const int side = 56*P, cols = std::clamp((VW-2*m-side-19*P)/c, 4, 10), rows = std::clamp((VH*34/100-9*P)/c, 2, 3);
+    const int w = cols*c+18*P, h = rows*c+9*P, x = (VW-w-side-2*P)/2, y = VH-h-m, total = std::max(rows, (int(I.size())+cols-1)/cols)*c, far = std::max(0, total-rows*c);
+    R box{x, y, w, h}, area{x+5*P, y+5*P, cols*c, rows*c}, bar{x+w-11*P, area.y, 7*P, area.h}, barHit{bar.x-3*P, bar.y, bar.w+6*P, bar.h};
+    R sb{x+w+2*P, y, side, std::min(h, 110*P)};
+    hy = y-c-10*P; hot.push_back(box); G.panel("panel", box); bagArea = area;
+    static bool bagDragActive = false, bagDragging = false; static int bagDragStartY = 0;
+    if ((over(box) || over(sb)) && (mouse.wheel || std::fabs(mouse.wheelF) > 1e-4)) {
+      const double step = std::fabs(mouse.wheelF) > 1e-4 ? mouse.wheelF : double(mouse.wheel);
+      if (far > 0) bagY -= int(std::lround(step*c*.65));
+      mouse.wheel = 0; mouse.wheelF = 0;
+    }
+    const int kh = far > 0 ? std::max(14*P, bar.h*rows*c/std::max(1, total)) : bar.h;
+    if (pressing(barHit) && far > 0) bagY = (mouse.y-bar.y-kh/2)*far/std::max(1, bar.h-kh);
+    if (mouse.down && !mouse.world && in(area, mouse.px, mouse.py) && !same(mouse.owner, barHit)) {
+      if (!bagDragActive) { bagDragActive = true; bagDragStartY = bagY; }
+      if (far > 0 && std::abs(mouse.y-mouse.py) >= 3*P) { bagDragging = true; bagY = bagDragStartY-(mouse.y-mouse.py); }
+    }
+    bagY = std::clamp(bagY, 0, far);
+    G.fill(bar.x, bar.y, bar.w, bar.h, 0x0c3448, 220);
+    const int ky = bar.y+(far > 0 ? bagY*(bar.h-kh)/far : 0);
+    G.fill(bar.x, ky, bar.w, kh, far > 0 ? 0xa8e0f4 : 0x4a7e96);
+    G.fill(bar.x+P, ky+P, bar.w-2*P, std::max(1, kh-2*P), far > 0 ? 0x5ca0c0 : 0x2c566c);
+    R clip{area.x-2*P, area.y-2*P, area.w+4*P, area.h+3*P}; SDL_RenderSetClipRect(G.r, &clip); int pick = 0;
+    for (int i = 0; i < total/c*cols; i++) {
+      R q{area.x+i%cols*c, area.y+i/cols*c-bagY, c, c}, seen; if (!SDL_IntersectRect(&q, &area, &seen)) continue;
+      const int n = i < int(I.size()) ? I[i] : 0; int cnt = n > 0 ? inv[n] : 0; if (deal.s && n > 0 && deal.items[0].count(n)) cnt -= deal.items[0][n];
+      const bool worn = isGear(n) && pl.worn(itemWear(n).c_str()) == n; drawCell(n, q.x, q.y, cnt, false, worn, deal.s && n > 0 && !cnt);
+      if (n) { spots["#"+std::to_string(n)] = seen; if (click(seen) && !bagDragging) pick = n; }
+    }
+    for (size_t i = 0; i < I.size(); i++) if (I[i] == now) G.draw("ui_sel", area.x+int(i)%cols*c-2*P, area.y+int(i)/cols*c-bagY-2*P, P);
+    SDL_RenderSetClipRect(G.r, nullptr);
+    if (!mouse.down) { bagDragActive = false; bagDragging = false; }
+    if (pick) tapItem(pick);
+    hot.push_back(sb); G.panel("panel", sb); const char* L[] = {"RECYCLE","STORE","DROP","INFO"}; const int bh = (sb.h-10*P-3*P)/4;
+    for (int i = 0; i < 4; i++) if (textButton({sb.x+5*P, sb.y+5*P+i*(bh+P), side-10*P, bh}, L[i], "blue", 0x143848, f)) { if (i == 1) { if (!deal.s) openStore(); } else if (tool != ITEM) toast("Pick an item from your inventory first"); else if (i == 3) itemMenu(held); else if (!deal.s) howMany(held, i ? amt.DROP : amt.TRASH); }
+  }
+  else {
+    bagY = 0;
+    if (tight) hy -= 36*P+4*P;
+  }
+  const int qbW = qSlots*c+9*P; R box{(VW-qbW)/2, hy, qbW, c+9*P}; hot.push_back(box);
+  { const R& s = G.get("ui_handle"); const int hw = std::max(s.w*P, 38*P), hh = std::max(s.h*P, 9*P); R r{(VW-hw)/2, hy-hh+2*P, hw, hh}; spots["handle"] = r; if (click(r) && !deal.s) drawer = !drawer; G.draw(s, (VW-s.w*P)/2, hy-s.h*P+2*P, s.w*P, s.h*P); if (namedT > 0) G.center(namedS, VW/2, r.y-12*f, f, 0xffffff, 0x10161c, int(255*std::min(1., namedT*3))); }
+  G.panel("panel", box); for (int i = 0; i < qSlots; i++) { const int n = quick[i]; R q{box.x+5*P+i*c, hy+5*P, c, c}; drawCell(n, q.x, q.y, n > 0 ? inv[n] : 0, n == now, isGear(n) && pl.worn(itemWear(n).c_str()) == n); if (click(q)) tapItem(n); }
+}
+static int gemCount(int right, int y, double dt, bool pill = true) {
+  const int P = G.P; gemPop = std::max(0., gemPop-dt); const int z = gemPop > 0 ? P : 0; const R& g = G.get("ui_gem"); string s = money(gems);
+  const int f = Gfx::width(s, P) > 52*P ? G.small() : P, tw = Gfx::width(s, f), w = std::max(66*P, tw+30*P), h = 20*P;
+  if (pill) { R box{right-w, y, w, h}; G.tint(over(box) ? 240 : 255); G.panel("panel", box); G.tint(255); G.draw(g, box.x+5*P-z, box.y+(h-13*P)/2-z, 15*P+2*z, 13*P+2*z); G.text(s, right-6*P-tw, box.y+(h-7*f)/2, f, 0xffe45c); return w; }
+  G.draw(g, right-17*P-z, y-z, 17*P+2*z, 15*P+2*z); G.text(s, right-20*P-tw, y+8*P-7*f/2, f); return w;
+}
 static void drawHud(double dt) {
-  const int P = G.P, f = G.small(), m = 6*P, col = VW-m-20*P; const bool block = deal.s != 0; if (namedT > 0) namedT -= dt;
+  const int P = G.P, f = G.small(), m = 6*P, btn = 22*P, zm = 19*P; const bool block = deal.s != 0; if (namedT > 0) namedT -= dt; hudChatBottom = 0;
   if (!block) {
-    if (iconButton("ui_list", col, m, P)) dlg.open ? shut() : mainMenu(); if (iconButton("ui_bubble", col, m+24*P, P)) openChat(!chatOpen);
-    { R r{VW-60*P, m+47*P, 60*P, 17*P}; if (click(r)) openStore(); gemCount(VW-m, m+48*P, dt); }
-    G.alpha(goal >= zMax ? 90 : 210); if (iconButton("ui_zoomIn", VW-m-18*P, m+70*P, P)) setZoom(goal+1); G.alpha(goal <= zMin ? 90 : 210); if (iconButton("ui_zoomOut", VW-m-18*P, m+90*P, P)) setZoom(goal-1); G.alpha(255);
+    const int listX = VW-m-btn, chatX = listX-btn-4*P;
+    if (hudButton("ui_list", "ui_list", {listX, m, btn, btn})) dlg.open ? shut() : mainMenu();
+    if (hudButton("ui_bubble", "ui_bubble", {chatX, m, btn, btn}, chatOpen ? "blue" : "panel")) openChat(!chatOpen);
+    int gemW = 66*P; { const string s = money(gems); const int gf = Gfx::width(s, P) > 52*P ? f : P; gemW = std::max(66*P, Gfx::width(s, gf)+30*P); R r{VW-m-gemW, m+btn+3*P, gemW, 20*P}; if (click(r)) openStore(); gemCount(VW-m, r.y, dt, true); }
+    const int zy = m+btn+26*P;
+    G.alpha(goal >= zMax ? 90 : 225); if (hudButton("ui_zoomIn", "ui_zoomIn", {VW-m-2*zm-3*P, zy, zm, zm})) setZoom(goal+1);
+    G.alpha(goal <= zMin ? 90 : 225); if (hudButton("ui_zoomOut", "ui_zoomOut", {VW-m-zm, zy, zm, zm})) setZoom(goal-1);
+    G.alpha(255);
     if (!local && ws.st != net::Client::Open) G.text("Connecting", m, VH-60*P, f, 0xf4c020);   // only when something is wrong
     // message box along the top, pulled open by the tab below it
-    const int lw = VW-32*P-2*m, lh = 12*f, x = m; struct Row { string s; int who; bool sys, me; string time; }; std::vector<Row> rows; double fresh = 0; const int tw = chatOpen && lw > 180*P ? 40*P : 0; const size_t from = chatOpen || logs.size() < 4 ? 0 : logs.size()-4;
+    const int rightW = std::max(70*P, gemW+4*P), lw = std::max(90*P, VW-rightW-2*m-4*P), lh = 12*f, x = m; struct Row { string s; int who; bool sys, me; string time; }; std::vector<Row> rows; double fresh = 0; const int tw = chatOpen && lw > 180*P ? 40*P : 0; const size_t from = chatOpen || logs.size() < 4 ? 0 : logs.size()-4;
     for (size_t i = 0; i < logs.size(); i++) { auto& l = logs[i]; l.age += dt; if (i < from || (!chatOpen && l.age > 8)) continue; fresh = std::max(fresh, 8-l.age); string h = l.who.empty() ? "" : "<"+l.who+"> "; auto w = Gfx::wrap(h+l.s, lw-14*P-tw, f); for (size_t k = 0; k < w.size(); k++) rows.push_back({w[k], k ? 0 : int(h.size()), l.who.empty(), l.me, k ? "" : l.time}); }
     int bottom = 0; if (chatOpen || !rows.empty()) { const int room = chatOpen ? std::max(4, (std::min(150*P, VH*42/100)-34*P)/lh) : 4, n = chatOpen ? room : std::min(room, int(rows.size())); int skip = std::max(0, int(rows.size())-n); R box{x, 3*P, lw, n*lh+9*P+(chatOpen ? 23*P : 0)}; const int a = chatOpen ? 255 : int(255*std::clamp(fresh*2, 0., 1.));
-      if (chatOpen) { hot.push_back(box); if (over(box) && mouse.wheel) { logY += mouse.wheel; mouse.wheel = 0; } logY = std::clamp(logY, 0, skip); skip -= logY; } G.alpha(a); G.panel("panel", box); G.alpha(255); int y = box.y+6*P;
+      if (chatOpen) { hot.push_back(box); if (over(box) && (mouse.wheel || std::fabs(mouse.wheelF) > 1e-4)) { const double step = std::fabs(mouse.wheelF) > 1e-4 ? mouse.wheelF : double(mouse.wheel); logY += int(std::lround(step)); mouse.wheel = 0; mouse.wheelF = 0; } logY = std::clamp(logY, 0, skip); skip -= logY; } G.alpha(a); G.panel("panel", box); G.alpha(255); int y = box.y+6*P;
       for (int i = skip; i < int(rows.size()) && i < skip+n; i++, y += lh) { auto& q = rows[i]; string head = q.s.substr(0, std::min<size_t>(q.who, q.s.size())), rest = q.s.substr(head.size()); const int tx = x+7*P; G.text(head, tx, y, f, q.me ? 0xffd76a : 0x9ce0ff, 0x10161c, a); G.text(rest, tx+Gfx::width(head, f), y, f, q.sys ? 0xf8e8b0 : 0xffffff, 0x10161c, a); if (tw && !q.time.empty()) G.text(q.time, x+lw-7*P-Gfx::width(q.time, f), y, f, 0xa8d0e0); }
       if (chatOpen) { const int iy = box.y+box.h-25*P; R in{x+5*P, iy, lw-58*P, 19*P}, go{x+lw-50*P, iy, 45*P, 19*P}; click(in); G.panel("field", in); string s = typed; while (Gfx::width(s, f) > in.w-12*P) { size_t i = 0; ::next(s, i); s.erase(0, i); } G.text(typed.empty() ? "Type a message" : s, in.x+6*P, in.y+(in.h-7*f)/2, f, typed.empty() ? 0x8fb8c8 : 0xffffff); if (SDL_GetTicks64()/500%2) G.fill(in.x+6*P+(typed.empty() ? -2*f : Gfx::width(s, f)), in.y+5*P, f, in.h-10*P, 0xffffff); if (textButton(go, "Send", "blue", 0x143848, f)) { SDL_Event e{}; e.type = SDL_KEYDOWN; e.key.keysym.sym = SDLK_RETURN; SDL_PushEvent(&e); } }
       bottom = box.y+box.h-2*P; if (!chatOpen) bottom = int(bottom*std::clamp(fresh*2, 0., 1.)); }
-    { const R& s = G.get("ui_handle"); R r{x+(lw-s.w*P)/2, bottom, s.w*P, 7*P}; spots["logHandle"] = r; if (click(r)) openChat(!chatOpen); G.panel("blue", r); }
+    { const R& s = G.get("ui_handle"); R r{x+(lw-s.w*P)/2, bottom, s.w*P, 7*P}; spots["logHandle"] = r; if (click(r)) openChat(!chatOpen); G.panel("blue", r); hudChatBottom = r.y+r.h; }
     // on-screen controls; they make room for the inventory on narrow windows
-    const int b = 34*P, py = VH-m-b, need = std::min(VW-8*P, 10*21*P+67*P); if (!drawer || VW-need > 4*b+34*P) { auto pad = [&](const char* n, int px) { R r{px, py, b, b}; bool on = pressing(r); G.alpha(on ? 255 : 200); G.panel(on ? "blue" : "panel", r); const R& s = G.get(string("ui_")+n); const int k = P*3/2; G.draw(s, px+(b-s.w*k)/2, py+(b-s.h*k)/2+(on ? P : 0), s.w*k, s.h*k); G.alpha(255); return on && over(r); }; pads.left = pad("aLeft", m); pads.right = pad("aRight", m+b+4*P); pads.up = pad("aUp", VW-m-2*b-4*P); pads.fist = pad("iFist", VW-m-b); } else pads.clear(); }
+    const int b = 34*P, py = VH-m-b, need = std::min(VW-8*P, 10*21*P+75*P); if (!drawer || VW-need > 4*b+34*P) { auto pad = [&](const char* n, int px) { R r{px, py, b, b}; bool on = pressing(r); G.alpha(on ? 255 : 200); G.panel(on ? "blue" : "panel", r); const R& s = G.get(string("ui_")+n); const int k = P*3/2; G.draw(s, px+(b-s.w*k)/2, py+(b-s.h*k)/2+(on ? P : 0), s.w*k, s.h*k); G.alpha(255); return on && over(r); }; pads.left = pad("aLeft", m); pads.right = pad("aRight", m+b+4*P); pads.up = pad("aUp", VW-m-2*b-4*P); pads.fist = pad("iFist", VW-m-b); } else pads.clear(); }
   else pads.clear();
   drawBag();
   // growth timer: tree under the mouse, else the one you stand in (or ATM timer)
@@ -523,7 +596,7 @@ static bool onShelf(const COffer& o) { return o.cat == shelf; }
 static string dollars(int c) { char b[24]; snprintf(b, 24, "$%d.%02d", c/100, c%100); return b; }
 static void banner(const string& s, const R& r, unsigned c, unsigned line, bool mid = true) { const int P = G.P; for (int f : {2*P, std::max(1, P*3/2), P, G.small()}) { auto w = Gfx::wrap(s, r.w, f); int wide = 0; for (auto& l : w) wide = std::max(wide, Gfx::width(l, f)); if ((w.size() > 2 || wide > r.w || int(w.size())*10*f > r.h) && f != G.small()) continue; int y = r.y+(mid ? (r.h-int(w.size())*10*f)/2 : 0)+f; for (auto& l : w) { if (mid) { G.center(l, r.x+r.w/2, y+f, f, line, line); G.center(l, r.x+r.w/2, y, f, c, line); } else { G.text(l, r.x, y+f, f, line, line); G.text(l, r.x, y, f, c, line); } y += 10*f; } return; } }
 static void drawStore(double dt) {
-  const int P = G.P, f = G.small(), m = 6*P, side = 50*P, gap = 5*P; hot.push_back({0,0,VW,VH}); G.fill(0, 0, VW, VH, 0x5cbce0, 200); storeCards.clear();
+  const int P = G.P, f = G.small(), m = 6*P, side = 62*P, gap = 5*P; hot.push_back({0,0,VW,VH}); G.fill(0, 0, VW, VH, 0x5cbce0, 200); storeCards.clear();
   const R box{m, 12*P, VW-side-3*m, std::max(110*P, (VH-12*P)*68/100)}, note{m, box.y+box.h+m, box.w, VH-box.y-box.h-2*m}; const COffer* sel = nullptr; for (auto& o : offers()) if (o.id == picked) sel = &o;
   // cards, two to a row like shop windows
   auto pcs = [](const COffer& o) { return o.all.size()+(o.seeds > 0) > 1 ? std::to_string(o.all.size()+(o.seeds > 0))+" kinds" : (o.item ? o.count : o.seeds) > 1 ? std::to_string(o.item ? o.count : o.seeds)+" pcs" : string(); }; auto pics = [](const COffer& o) { auto v = o.all; if (o.seeds || v.empty()) v.push_back(SEED+8); return v; };
@@ -532,10 +605,14 @@ static void drawStore(double dt) {
   else for (auto& o : offers()) if (onShelf(o)) { if (o.cents) L.push_back({o.id, o.title, money(o.count)+" gems", 0, {GEM}, &o}); else L.push_back({o.id, o.title, pcs(o), look(o), pics(o), &o}); }
   std::erase_if(L, [](const Card& q) { return q.art.empty(); });   // a server that does not know a shelf yet
   G.panel("panel", box); { const R& h = G.get("ui_handle"); R r{box.x+(box.w-h.w*P)/2, box.y-h.h*P+2*P, h.w*P, h.h*P}; if (click(r)) store = false; G.draw(h, r.x, r.y, r.w, r.h); }
-  R area{box.x+5*P, box.y+5*P, box.w-17*P, box.h-10*P}; const int cols = area.w >= 170*P ? 2 : 1, cw = (area.w-(cols-1)*gap)/cols, ch = std::clamp(cw*42/100, 46*P, 84*P), total = (int(L.size())+cols-1)/cols*(ch+gap)-gap, far = std::max(0, total-area.h);
-  if (mouse.wheel) { storeY -= mouse.wheel*24*P; mouse.wheel = 0; } { R bar{box.x+box.w-11*P, area.y, 7*P, area.h}; G.fill(bar.x, bar.y, bar.w, bar.h, 0x0c3448, 220); const int kh = far ? std::max(16*P, area.h*area.h/total) : area.h; if (pressing(bar) && far) storeY = (mouse.y-bar.y-kh/2)*far/std::max(1, area.h-kh); storeY = std::clamp(storeY, 0, far); int ky = bar.y+(far ? storeY*(area.h-kh)/far : 0); G.fill(bar.x, ky, bar.w, kh, 0xa8e0f4); G.fill(bar.x+P, ky+P, bar.w-2*P, kh-2*P, 0x5ca0c0); }
+  R area{box.x+5*P, box.y+5*P, box.w-18*P, box.h-10*P}; const int cols = area.w >= 170*P ? 2 : 1, cw = (area.w-(cols-1)*gap)/cols, ch = std::clamp(cw*42/100, 46*P, 84*P), total = (int(L.size())+cols-1)/cols*(ch+gap)-gap, far = std::max(0, total-area.h);
+  static bool storeDragActive = false, storeDragging = false; static int storeDragStartY = 0;
+  if (mouse.wheel || std::fabs(mouse.wheelF) > 1e-4) { const double step = std::fabs(mouse.wheelF) > 1e-4 ? mouse.wheelF : double(mouse.wheel); storeY -= int(std::lround(step*24*P)); mouse.wheel = 0; mouse.wheelF = 0; }
+  R bar{box.x+box.w-11*P, area.y, 7*P, area.h}, barHit{bar.x-3*P, bar.y, bar.w+6*P, bar.h};
+  if (mouse.down && in(area, mouse.px, mouse.py) && !same(mouse.owner, barHit)) { if (!storeDragActive) { storeDragActive = true; storeDragStartY = storeY; } if (far > 0 && std::abs(mouse.y-mouse.py) >= 3*P) { storeDragging = true; storeY = storeDragStartY-(mouse.y-mouse.py); } }
+  { G.fill(bar.x, bar.y, bar.w, bar.h, 0x0c3448, 220); const int kh = far ? std::max(16*P, area.h*area.h/total) : area.h; if (pressing(barHit) && far) storeY = (mouse.y-bar.y-kh/2)*far/std::max(1, area.h-kh); storeY = std::clamp(storeY, 0, far); int ky = bar.y+(far ? storeY*(area.h-kh)/far : 0); G.fill(bar.x, ky, bar.w, kh, 0xa8e0f4); G.fill(bar.x+P, ky+P, bar.w-2*P, kh-2*P, 0x5ca0c0); }
   static const char* SK[] = {"gold","crimson","card"}; static const unsigned LN[] = {0x302004, 0x200408, 0x0c2430}; string go;
-  for (size_t i = 0; i < L.size(); i++) { const Card& q = L[i]; R r{area.x+int(i)%cols*(cw+gap), area.y+int(i)/cols*(ch+gap)-storeY, cw, ch}, seen, in{r.x+4*P, r.y+4*P, r.w-8*P, r.h-8*P}, clip; if (!SDL_IntersectRect(&r, &area, &seen)) continue; storeCards.push_back({q.id, seen}); if (click(seen)) go = q.id; const bool on = q.o && q.o->id == picked;
+  for (size_t i = 0; i < L.size(); i++) { const Card& q = L[i]; R r{area.x+int(i)%cols*(cw+gap), area.y+int(i)/cols*(ch+gap)-storeY, cw, ch}, seen, in{r.x+4*P, r.y+4*P, r.w-8*P, r.h-8*P}, clip; if (!SDL_IntersectRect(&r, &area, &seen)) continue; storeCards.push_back({q.id, seen}); if (click(seen) && !storeDragging) go = q.id; const bool on = q.o && q.o->id == picked;
     SDL_RenderSetClipRect(G.r, &area); if (on) G.fill(r.x-2*P, r.y-2*P, r.w+4*P, r.h+4*P, 0xffffff); G.panel(SK[q.look], r);
     if (SDL_IntersectRect(&in, &area, &clip)) { SDL_RenderSetClipRect(G.r, &clip); const bool offer = q.o != nullptr; const int big = std::min(in.h, 64*P);
       if (offer) { const char* ray = q.look ? "rays" : "raysg"; G.alpha(70); { const R q = G.get(ray); const int part = std::max(1, q.h*in.h/in.w); G.draw(R{q.x, q.y+(q.h-part)/2, q.w, part}, in.x, in.y, in.w, in.h); } G.alpha(255); if (q.art.size() == 1) icon(q.art[0], in.x+in.w-big-2*P, in.y+(in.h-big)/2-3*P, big*9/10); else { const int n = std::min(4, int(q.art.size())), z = big/2; for (int k = 0; k < n; k++) icon(q.art[k], in.x+in.w-big-2*P+(n == 3 && k == 2 ? z/2 : k%2*z), in.y+(in.h-big)/2-3*P+(n == 2 ? z/2 : k/2*z), z-P); } }
@@ -552,7 +629,8 @@ static void drawStore(double dt) {
     else { T.push_back({"Welcome to the Bonk Worlds Store!", 0xffe45c}); T.push_back({"Tap an item to learn more about it.", 0xffffff}); for (auto& o : offers()) if (o.star) { T.push_back({"FEATURED: "+o.title+". "+o.info, 0x90ff78}); break; } }
     int y = note.y+7*P; SDL_RenderSetClipRect(G.r, &note); for (auto& t : T) { for (auto& l : Gfx::wrap(t.s, note.w-16*P, f)) { G.text(l, note.x+8*P, y, f, t.c); y += 12*f; } y += 2*f; } SDL_RenderSetClipRect(G.r, nullptr); }
   // right side: menu, chat, gems, Buy, Back
-  const int rx = VW-m-side; if (iconButton("ui_list", VW-m-20*P, m, P)) { store = false; mainMenu(); } if (iconButton("ui_bubble", VW-m-20*P, m+24*P, P)) { store = false; openChat(true); } gemCount(VW-m, m+50*P, dt);
+  const int rx = VW-m-side, btn = 22*P; if (hudButton("ui_list", "ui_list", {VW-m-btn, m, btn, btn})) { store = false; mainMenu(); } if (hudButton("ui_bubble", "ui_bubble", {VW-m-2*btn-4*P, m, btn, btn}, "panel")) { store = false; openChat(true); } gemCount(VW-m, m+btn+4*P, dt, true);
+  if (!mouse.down) { storeDragActive = false; storeDragging = false; }
   const bool own = sel && sel->gear() && inv.count(sel->item), able = sel && !own && gems >= sel->price; storeBuy = {rx, note.y, side, std::min(28*P, (note.h-gap)/2)}; storeBack = {rx, storeBuy.y+storeBuy.h+gap, side, storeBuy.h};
   if (picked == "?ad" && adPay) { if (textButton(storeBuy, "Watch", "green", 0x0c3408, f)) { const string at = string(useTls ? "https://" : "http://")+host+(port == (useTls ? "443" : "80") ? "" : ":"+port)+"/ads?u="+adId; toast(SDL_OpenURL(at.c_str()) == 0 ? "The video opened in your browser" : "Could not open the browser"); } }
   else if (textButton(storeBuy, "Buy", able ? "green" : "grey", able ? 0x0c3408 : 0x101820, f)) { if (able && sel->cents) { send(J::obj({{"t","pack"}, {"id",sel->id}})); toast("Opening the Steam payment window"); } else if (able) send(J::obj({{"t","buy"}, {"id",sel->id}, {"price",sel->price}})); else toast(!sel ? "Pick an item first" : own ? "You already own this item" : money(sel->price-gems)+" more gems needed"); }
@@ -599,7 +677,7 @@ static void drawWorlds() {
   static int show = 0; const int P = G.P, f = G.small(), m = 7*P; hot.push_back({0,0,VW,VH}); G.fill(0, 0, VW, VH, 0x062634, 150); if (secs()-lobbyT > 5 && (local || ws.st == net::Client::Open)) { lobbyT = secs(); send(J::obj({{"t","lobby"}})); }
   const int bh = 32*P, by = VH-bh-m, bf = VW >= 260*P ? 2*P : P; int y = 5*P;
   { const R& l = skySpr["logo"]; const int k = std::max(1, std::min((VW-12*P)/l.w, VH*25/100/l.h)); drawSkySpr(l, (VW-l.w*k)/2, y+int(sin(secs()*1.6)*P), k); y += l.h*k+5*P; }
-  if (by-y > 170*P) { std::vector<std::pair<string, unsigned>> L; for (auto& l : logs) for (auto& q : Gfx::wrap(l.who.empty() ? l.s : "<"+l.who+"> "+l.s, VW-2*m-16*P, f)) L.push_back({q, l.who.empty() ? 0xf8e8b0 : 0xffffff}); if (L.empty()) L.push_back({"Welcome to Bonk Worlds! Pick a world below or type a name to create your own.", 0xf8e8b0}); if (L.size() > 3) L.erase(L.begin(), L.end()-3); R b{m, y, VW-2*m, 3*12*f+9*P}; G.panel("panel", b); for (size_t i = 0; i < L.size(); i++) G.text(L[i].first, b.x+8*P, b.y+6*P+int(i)*12*f, f, L[i].second); y += b.h+6*P; }
+  if (by-y > 115*P) { std::vector<std::pair<string, unsigned>> L; for (auto& l : logs) for (auto& q : Gfx::wrap(l.who.empty() ? l.s : "<"+l.who+"> "+l.s, VW-2*m-16*P, f)) L.push_back({q, l.who.empty() ? 0xf8e8b0 : 0xffffff}); if (L.empty()) L.push_back({"Welcome to Bonk Worlds! Pick a world below or type a name to create your own.", 0xf8e8b0}); if (L.size() > 3) L.erase(L.begin(), L.end()-3); R b{m, y, VW-2*m, 3*12*f+9*P}; G.panel("panel", b); for (size_t i = 0; i < L.size(); i++) G.text(L[i].first, b.x+8*P, b.y+6*P+int(i)*12*f, f, L[i].second); y += b.h+6*P; }
   G.center("Enter a unique name to create a world", VW/2, y, f); y += 12*P;
   { const int lw = Gfx::width("World Name:", P)+4*P; R in{m+lw, y, VW-2*m-lw, 21*P}; click(in); G.text("World Name:", m, y+11*P-7*P/2, P); G.fill(in.x, in.y, in.w, in.h, 0x8cb4c4, 170); G.fill(in.x, in.y, in.w, P, 0x2c4c5c, 200); G.text(typed, in.x+6*P, y+11*P-7*P/2, P); if (SDL_GetTicks64()/500%2) G.fill(in.x+6*P+Gfx::width(typed, P)+(typed.empty() ? 0 : P/2), y+5*P, P, 11*P, 0xffffff); y += 28*P; }
   // busy worlds are purple and big, the ones you know are grey
@@ -626,7 +704,7 @@ static void drawProfile() {
   if (meInfo.played >= 0) { char b[24]; snprintf(b, 24, "%.2f", (meInfo.played/1000+gone)/3600); const int d = int(meInfo.age/864e5); R1.push_back({{{"Total time played is ", SAND}, {b, WHITE}, {" hours. This account was created ", SAND}, {d ? std::to_string(d)+(d == 1 ? " day" : " days") : "today", WHITE}, {d ? " ago." : ".", SAND}}, 0, true}); }
   // words of different colours, wrapped together
   struct Word { string s; unsigned c; int x, y; }; std::vector<Word> L; std::vector<std::pair<int, int>> icons; int y = 0; for (auto& q : R1) { if (q.gap && y) y += 7*f; const int x0 = q.icon ? 18*P : 0, line = q.icon ? std::max(lh, 16*P) : lh; int x = x0; if (q.icon) icons.push_back({q.icon, y}); const int dy = (line-lh)/2; for (auto& b : q.b) for (size_t i = 0; i < b.s.size();) { size_t e = b.s.find(' ', i); e = e == string::npos ? b.s.size() : e+1; const string t = b.s.substr(i, e-i); i = e; const int tw = Gfx::width(t, f); if (x > x0 && x+tw-4*f > iw) { x = x0; y += lh; } if (x == x0 && t == " ") continue; L.push_back({t, b.c, x, y+dy}); x += tw; } y += line; }
-  const int head = 38*P, foot = (pl.mod ? 23*P : 0)+28*P, body = std::min(y, VH-10*P-head-foot), h = head+body+foot, far = y-body; if (mouse.wheel) { dlg.y -= mouse.wheel*20*P; mouse.wheel = 0; } dlg.y = std::clamp(dlg.y, 0, far); R r{(VW-w)/2, (VH-h)/2, w, h}; hot.push_back({0,0,VW,VH}); hot.push_back(r); G.panel("panel", r); const int x = r.x+10*P; int top = r.y+9*P; std::function<void()> run;
+  const int head = 38*P, foot = (pl.mod ? 23*P : 0)+28*P, body = std::min(y, VH-10*P-head-foot), h = head+body+foot, far = y-body; if (mouse.wheel || std::fabs(mouse.wheelF) > 1e-4) { const double step = std::fabs(mouse.wheelF) > 1e-4 ? mouse.wheelF : double(mouse.wheel); dlg.y -= int(std::lround(step*20*P)); mouse.wheel = 0; mouse.wheelF = 0; } dlg.y = std::clamp(dlg.y, 0, far); R r{(VW-w)/2, (VH-h)/2, w, h}; hot.push_back({0,0,VW,VH}); hot.push_back(r); G.panel("panel", r); const int x = r.x+10*P; int top = r.y+9*P; std::function<void()> run;
   { const R& g = G.get(pl.mod ? "flag_mod" : "flag_"+pl.flag); const int k = std::max(1, P*3/4); G.draw(g, x, top, g.w*k, g.h*k); G.text(pl.name, x+g.w*k+5*P, top+P, Gfx::width(pl.name, P*3/2) < iw-40*P ? P*3/2 : P, pl.mod ? 0x7cf0ff : WHITE); top += 15*P; }
   if (level) { const string s = "Level "+std::to_string(level); G.text(s, x, top+P, f, SAND); const int bx = x+Gfx::width(s, f)+4*P, bw = std::min(80*P, iw/3); G.fill(bx, top, bw, 8*P, 0x0c2430); G.fill(bx+P, top+P, bw-2*P, 6*P, 0x103c50); G.fill(bx+P, top+P, int((bw-2*P)*std::min(1., double(xp)/xpGoal)), 6*P, WHITE); G.text("("+money(xp)+"/"+money(xpGoal)+")", bx+bw+4*P, top+P, f, WHITE); }
   const R area{x, r.y+head, iw+P, body}; SDL_RenderSetClipRect(G.r, &area); for (auto& [k, iy] : icons) { if (k == QWRENCH) G.draw(G.get("flag_mod"), x, area.y+iy-dlg.y+2*P, 17*P*3/4, 9*P); else icon(k, x, area.y+iy-dlg.y, 15*P); } for (auto& q : L) G.text(q.s, x+q.x, area.y+q.y-dlg.y+2*f, f, q.c); SDL_RenderSetClipRect(G.r, nullptr);
@@ -636,7 +714,7 @@ static void drawDialog() {
   if (dlg.me) return drawProfile();
   struct Who { string name, note; int n, id; }; std::vector<Who> A; if (dlg.lock && mine) { for (auto& q : friendsL) A.push_back({q["name"].s, q["id"].i() ? "On the lock, here now" : "On the lock", q["n"].i(), 0}); for (auto& [id, o] : others) if (std::none_of(friendsL.begin(), friendsL.end(), [id = id](const J& q) { return q["id"].i() == id; })) A.push_back({o.name, "In this world", 0, id}); }
   const int P = G.P, f = G.small(), w = std::min((dlg.main ? 120 : 200)*P, VW-10*P), iw = w-18*P, n = int(dlg.b.size()), cols = !dlg.main && n > 4 ? 2 : 1, bh = 19*P, pitch = bh+3*P, br = (n+cols-1)/cols; auto L = Gfx::wrap(dlg.text, iw, f), none = Gfx::wrap("Nobody else is here. The person you want to add must be in this world.", iw, f); const int list = dlg.lock && mine ? A.empty() ? int(none.size())*12*f+4*P : int(A.size())*24*P+2*P : 0;
-  const int tf = !dlg.main && Gfx::width(dlg.title, std::max(1, P*3/2)) < iw-24*P ? std::max(1, P*3/2) : P, h = 34*P+int(L.size())*12*f+(L.empty() ? 0 : 5*P)+list+(dlg.mixes ? int(std::size(RECIPES))*14*P+4*P : 0)+br*pitch+4*P; if (mouse.wheel && h > VH-6*P) { dlg.y = std::clamp(dlg.y-mouse.wheel*20*P, 0, h-VH+6*P); mouse.wheel = 0; }
+  const int tf = !dlg.main && Gfx::width(dlg.title, std::max(1, P*3/2)) < iw-24*P ? std::max(1, P*3/2) : P, h = 34*P+int(L.size())*12*f+(L.empty() ? 0 : 5*P)+list+(dlg.mixes ? int(std::size(RECIPES))*14*P+4*P : 0)+br*pitch+4*P; if ((mouse.wheel || std::fabs(mouse.wheelF) > 1e-4) && h > VH-6*P) { const double step = std::fabs(mouse.wheelF) > 1e-4 ? mouse.wheelF : double(mouse.wheel); dlg.y = std::clamp(dlg.y-int(std::lround(step*20*P)), 0, h-VH+6*P); mouse.wheel = 0; mouse.wheelF = 0; }
   R r{(VW-w)/2, std::max(3*P, (VH-h)/3)-dlg.y, w, h}; hot.push_back(r); G.panel("panel", r); const int x = r.x+9*P; int y = r.y+9*P; if (dlg.icon) icon(dlg.icon, x, y-P, 18*P); if (dlg.main) G.center(dlg.title, VW/2, y+5*P, P); else G.text(dlg.title, x+(dlg.icon ? 24*P : 0), y+8*P-7*tf/2, tf, 0xf4f8ff); y += 23*P;
   for (auto& l : L) { G.text(l, x, y, f, 0xf8e8b0); y += 12*f; } if (!L.empty()) y += 5*P; std::function<void()> run;
   if (list) { if (A.empty()) { for (auto& l : none) { G.text(l, x, y, f, 0xa8e0f4); y += 12*f; } y += 4*P; } for (auto& q : A) { G.panel("field", {x, y, iw, 22*P}); G.text(q.name, x+6*P, y+4*P, f); G.text(q.note, x+6*P, y+13*P, f, q.n ? 0x90ff78 : 0xa8e0f4); if (textButton({x+iw-49*P, y+2*P, 46*P, 18*P}, q.n ? "Remove" : "Add", q.n ? "red" : "green", q.n ? 0x3c0408 : 0x0c3010, f) && serverKnows()) run = [q] { send(q.n ? J::obj({{"t","access"}, {"n",q.n}}) : J::obj({{"t","access"}, {"id",q.id}})); }; y += 24*P; } if (!A.empty()) y += 2*P; }
@@ -651,7 +729,7 @@ static void drawUi(double dt) {
     // not in the middle of a trade or while something is being typed or decided
     if (on) { if (readyAt == 0) readyAt = secs(); const bool busy = deal.s || amt.item || form.open || (secs()-readyAt < 60 && (chatOpen || dlg.open || acnt.open)); if (secs()-readyAt > 2.5 && !busy) restart = quitting = true; } }
   if (bannerT > 0) { bannerT -= dt; if (!dlg.open) G.center(bannerS, VW/2, VH/4, 3*P, 0xffffff, 0x10161c, int(255*std::clamp(std::min(bannerT*2, (2.4-bannerT)*3), 0., 1.))); }
-  if (toastT > 0) { toastT -= dt; int w = std::min(Gfx::width(toastS, f)+16*P, VW-8*P); R r{(VW-w)/2, store || worldsOpen || (dlg.open && dlg.me) ? VH-24*P : deal.s ? 76*P : dlg.open || chatOpen ? VH-(VW < 4*21*P+174*P ? 104 : 70)*P : 44*P, w, 18*P}; G.panel("panel", r); G.center(toastS, VW/2, r.y+9*P-7*f/2, f); }
+  if (toastT > 0) { toastT -= dt; int w = std::min(Gfx::width(toastS, f)+16*P, VW-8*P); R r{(VW-w)/2, store || worldsOpen || (dlg.open && dlg.me) ? VH-24*P : deal.s ? 76*P : dlg.open || chatOpen ? VH-(VW < 4*21*P+174*P ? 104 : 70)*P : std::max(48*P, hudChatBottom+6*P), w, 18*P}; G.panel("panel", r); G.center(toastS, VW/2, r.y+9*P-7*f/2, f); }
 }
 
 // ---------- input ----------
@@ -670,10 +748,10 @@ static void onEvent(const SDL_Event& e) {
     case SDL_QUIT: quitting = true; break;
     case SDL_WINDOWEVENT: if (e.window.event == SDL_WINDOWEVENT_SIZE_CHANGED) { resize(); centerCam = true; } if (e.window.event == SDL_WINDOWEVENT_FOCUS_LOST) keys.clear(); if (e.window.event == SDL_WINDOWEVENT_LEAVE) mouse.inside = false; if (e.window.event == SDL_WINDOWEVENT_ENTER) mouse.inside = true; break;
     case SDL_MOUSEMOTION: mouse.x = int(e.motion.x*sx); mouse.y = int(e.motion.y*sy); mouse.inside = true; break;
-    case SDL_MOUSEBUTTONDOWN: { if (e.button.button != SDL_BUTTON_LEFT) break; mouse.x = int(e.button.x*sx); mouse.y = int(e.button.y*sy); mouse.down = true; mouse.world = true; mouse.owner = {-1,-1,-1,-1}; for (size_t i = hotPrev.size(); i--;) if (in(hotPrev[i], mouse.x, mouse.y)) { mouse.owner = hotPrev[i]; mouse.world = false; break; } if (!ready) mouse.world = false;
+    case SDL_MOUSEBUTTONDOWN: { if (e.button.button != SDL_BUTTON_LEFT) break; mouse.x = int(e.button.x*sx); mouse.y = int(e.button.y*sy); mouse.px = mouse.x; mouse.py = mouse.y; mouse.down = true; mouse.world = true; mouse.owner = {-1,-1,-1,-1}; for (size_t i = hotPrev.size(); i--;) if (in(hotPrev[i], mouse.x, mouse.y)) { mouse.owner = hotPrev[i]; mouse.world = false; break; } if (!ready) mouse.world = false;
       if (mouse.world && tool == WRENCH) { auto [x, y] = toWorld(mouse.x, mouse.y); auto hit = [x = x, y = y](const Entity& o) { return std::fabs(x-o.x) < 14 && y < o.y+2 && y > o.y-46; }; bool found = false; if (hit(pl)) { profile(); mouse.world = false; } else for (auto& o : others) if (hit(o.second)) { personMenu(o.first, o.second.name); found = true; break; } if (!found && !hit(pl) && itemLock(at(fdiv(x), fdiv(y)))) { lockMenu(at(fdiv(x), fdiv(y))); mouse.world = false; } if (const int i = fdiv(x), j = fdiv(y), k = at(i, j); !found && !hit(pl) && (k == ENTRANCE || k == MUSICBOX || k == FURNACE)) { send(spotJ("look", j*WW+i)); mouse.world = false; } } break; }
     case SDL_MOUSEBUTTONUP: if (e.button.button == SDL_BUTTON_LEFT) { mouse.x = int(e.button.x*sx); mouse.y = int(e.button.y*sy); mouse.down = mouse.world = false; mouse.up = true; } break;
-    case SDL_MOUSEWHEEL: wheelAcc += e.wheel.preciseY; { int n = int(wheelAcc); wheelAcc -= n; mouse.wheel += n; } break;
+    case SDL_MOUSEWHEEL: { const double dy = e.wheel.preciseY != 0.f ? e.wheel.preciseY : double(e.wheel.y); mouse.wheelF += dy; wheelAcc += float(dy); int n = int(wheelAcc); wheelAcc -= n; mouse.wheel += n; } break;
     case SDL_TEXTINPUT: if (acnt.open) { if (!dlg.open) acntText(e.text.text); } else if (form.open) { for (size_t i = 0; string(e.text.text).size() > i;) { const string in = e.text.text; unsigned c = ::next(in, i); string& o = form.f[form.cur]; if (c >= 32 && c != 127 && c != 0xFFFD && o.size() < (form.cur == 2 ? 33u : form.cur ? 16u : 40u)) utf8(o, c); } } else if (chatOpen || worldsOpen) addText(e.text.text); break;
     case SDL_KEYUP: case SDL_KEYDOWN: { const bool d = e.type == SDL_KEYDOWN; const SDL_Keycode k = e.key.keysym.sym; const auto sc = e.key.keysym.scancode; const bool cmd = e.key.keysym.mod & (KMOD_GUI|KMOD_CTRL);
       if (d && k == SDLK_F11 && !e.key.repeat) { SDL_SetWindowFullscreen(win, SDL_GetWindowFlags(win)&SDL_WINDOW_FULLSCREEN_DESKTOP ? 0 : SDL_WINDOW_FULLSCREEN_DESKTOP); break; }
@@ -684,13 +762,13 @@ static void onEvent(const SDL_Event& e) {
       if (deal.s && !dlg.open) { if (d && k == SDLK_ESCAPE) deals("cancel"); break; }
       if (d && k == SDLK_ESCAPE) { if (dlg.open) shut(); else if (store) { if (shelf.empty()) store = false; else { shelf.clear(); picked.clear(); storeY = 0; } } else if (drawer) drawer = false; else if (ready) mainMenu(); break; } if (store) break;
       if (!(d && cmd)) { if (sc == SDL_SCANCODE_LEFT || sc == SDL_SCANCODE_A) keys.left = d; if (sc == SDL_SCANCODE_RIGHT || sc == SDL_SCANCODE_D) keys.right = d; if (sc == SDL_SCANCODE_UP || sc == SDL_SCANCODE_W || sc == SDL_SCANCODE_SPACE) keys.up = d; if (sc == SDL_SCANCODE_DOWN || sc == SDL_SCANCODE_S) keys.down = d; if (sc == SDL_SCANCODE_X) keys.fist = d; }
-      if (!d || cmd || e.key.repeat || !ready) break; if (k == SDLK_RETURN || k == SDLK_t) { openChat(true); SDL_FlushEvent(SDL_TEXTINPUT); } if (k >= SDLK_1 && k <= SDLK_4) pickSlot(k-SDLK_1); if (k == SDLK_e) drawer = !drawer; if (k == SDLK_q && tool == ITEM) send(J::obj({{"t","toss"}, {"item",held}, {"n",1}})); if (k == SDLK_PLUS || k == SDLK_EQUALS || k == SDLK_KP_PLUS) setZoom(goal+1); if (k == SDLK_MINUS || k == SDLK_KP_MINUS) setZoom(goal-1); break; }
+      if (!d || cmd || e.key.repeat || !ready) break; if (k == SDLK_RETURN || k == SDLK_t) { openChat(true); SDL_FlushEvent(SDL_TEXTINPUT); } if (k >= SDLK_1 && k <= SDLK_6) pickSlot(k-SDLK_1); if (k == SDLK_e) drawer = !drawer; if (k == SDLK_q && tool == ITEM) send(J::obj({{"t","toss"}, {"item",held}, {"n",1}})); if (k == SDLK_PLUS || k == SDLK_EQUALS || k == SDLK_KP_PLUS) setZoom(goal+1); if (k == SDLK_MINUS || k == SDLK_KP_MINUS) setZoom(goal-1); break; }
   }
 }
 static void frame(double dt) {
   netTick(); if (ready) step(dt); if (S != goal) { S += (goal-S)*std::min(1., dt*14); if (std::fabs(goal-S) < .03) S = goal; view(); }
   double e = centerCam ? 1 : std::min(1., dt*8); centerCam = false; camX += (pl.x-W/2.-camX)*e; camY += (pl.y-H*.6-camY)*e; camX = W > WW*T ? (WW*T-W)/2. : std::clamp(camX, 0., double(WW*T-W)); camY = std::min(double(WH*T-H), camY);
-  drawWorld(); if (ready) drawTalk(); drawUi(dt); if (mouse.wheel) { setZoom(goal+(mouse.wheel > 0 ? 1 : -1)); mouse.wheel = 0; } hotPrev = hot; mouse.up = false; G.sweep(); }
+  drawWorld(); if (ready) drawTalk(); drawUi(dt); if (mouse.wheel && !worldsOpen && !store && !dlg.open && !form.open && !acnt.open && !amt.item) setZoom(goal+(mouse.wheel > 0 ? 1 : -1)); mouse.wheel = 0; mouse.wheelF = 0; hotPrev = hot; mouse.up = false; G.sweep(); }
 #include "selfcheck.hpp"
 
 int main(int argc, char** argv) {
