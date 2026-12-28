@@ -24,15 +24,15 @@ inline const Bone BONES[] = {
 // px: one letter per pixel, 'a' + palette index, '.' = empty
 struct Part { const char* name; int bone, x, y, w, h; bool piv; double px, py; int dir; const char* px_; };
 inline const Part PARTS[] = {
-  {"head", 3, 2, 1, 16, 15, false, 0, 0, 1, "....aaaaaaaa......aacddddddcaa...acdeeeeeeeedca..adeeeeeeeeeedcaacdeeeeeeeeeedcaacdeeeeeeeeeedcaadeeeeeeeeeeeddaadeeeeeeeeeeeddaacdeceeeeeeeedcaacdeeeeeeeeeedca.acppeeeeeeppca..acddddddddddca...acdeeeeeedca.....acddddddca.......aaaaaaaa...."},
-  {"ear", 4, 16, 7, 3, 4, false, 0, 0, 1, "deadbabcaca."},
-  {"eyes_open", 3, 3, 6, 11, 4, false, 0, 0, 1, ".bbb....bbbffii...ffiiffii...ffiiffcc...ffcc"},
-  {"eyes_closed", 3, 3, 6, 11, 3, false, 0, 0, 1, ".bbb....bbb...........aaaaa..aaaa"},
-  {"eyes_hurt", 3, 4, 7, 9, 3, false, 0, 0, 1, "aa.....aa..a...a..aa.....aa"},
-  {"mouth_neutral", 3, 6, 11, 6, 2, false, 0, 0, 1, ".......cccc."},
-  {"mouth_open", 3, 5, 11, 6, 3, false, 0, 0, 1, ".aaaa.affffa.aaaa."},
-  {"mouth_smile", 3, 5, 11, 6, 2, false, 0, 0, 1, ".b..b...cc.."},
-  {"torso", 2, 5, 14, 11, 11, false, 0, 0, 1, "..ccccccca..ccccccdda.cccccccdddabdddddddedabdeeeeeeedcbdeeeeeeedbbdeeeeeedda.bdeeeeedca.bdedeedcb..bdeeeedca..adddddda.."},
+  {"head", 3, 2, 0, 16, 17, false, 0, 0, 1, "..aaaaaaaaaaaa...addeeeeeeeeddc.adeeeeeeeeeeddcaadeeeeeeeeeeddcaadeeeeeeeeeeddcaadeeeeeeeeeeddcaadeeeeeeeeeeddcaadeeeeeeeeeeddcaadeeeeeeeeeeddcaadeeeeeeeeeeddcaadeeeeeeeeeeddcaadeeeeeeeeeeddcaadeeeeeeeeeeddcaadppeeeeeeppddcaacdddddddddddcba.abccccccccccba...aaaaaaaaaaaa.."},
+  {"ear", 4, 17, 7, 3, 4, false, 0, 0, 1, "aaaedadbaaa."},
+  {"eyes_open", 3, 4, 4, 9, 6, false, 0, 0, 1, "aaa...aaa.........fff...fffiff...ifffff...ffffgg...fgg"},
+  {"eyes_closed", 3, 4, 4, 9, 5, false, 0, 0, 1, "aaa...aaa...........................fff...fff"},
+  {"eyes_hurt", 3, 4, 6, 9, 3, false, 0, 0, 1, "ff.....ff..f...f..ff.....ff"},
+  {"mouth_neutral", 3, 7, 12, 4, 2, false, 0, 0, 1, "...aaaa."},
+  {"mouth_open", 3, 6, 11, 4, 3, false, 0, 0, 1, "fffffiif.ff."},
+  {"mouth_smile", 3, 6, 11, 5, 2, false, 0, 0, 1, "a...a.aaa."},
+  {"torso", 2, 5, 14, 11, 11, false, 0, 0, 1, "..aaaaaaa...acddddcca.acdddddcccaacdeeeddccaacdeeeeddcaacdeeeeddcaacdeeeeddca.acdeeedca..acddddcca..abccccbba..aaaaaaaaa."},
   {"pelvis", 1, 6, 24, 10, 3, false, 0, 0, 1, "ahhhhhhhhaahhghhghha.ahaaaha.."},
   {"arm_l", 5, 3, 16, 5, 5, false, 0, 0, 1, ".aaa.acddaadddaadda..dd.."},
   {"forearm_l", 6, 3, 19, 4, 4, false, 0, 0, 1, "add.addabdca.ee."},
@@ -54,7 +54,7 @@ inline const Part PARTS[] = {
   {"wing_far", 2, -9, -6, 18, 36, true, 7, 18, -1, "......................................................................................................................................................nnnn.............noooon...........nhhoooon.........nnhhoooon........noooohoooin.......nooooooiiiin.....nhhooooiiiiin......nhhoooiiiiiin.....nooooiiiiiiin....noooooiiiiiiiin..nooooooiiiiiiiin...nhhoooiiiiiiiiin..nhoooooiiiiiiiin..nooooooiiiiiiiin..noooooiiiiiiiiiin.nhhhooooiiiiiiiin..nhhooooiooiiiiin...nooooooooiiiin.....noohoooooiin......nhhhooooonn........nnnohhhn.............nnnn.................................................................................................................."},
 };
 inline const unsigned char PAL[5][17][3] = { // plain, red, blue, jeans, boots
-  {{104,56,34},{164,96,64},{214,146,106},{246,188,142},{255,222,188},{20,16,38},{76,116,168},{52,84,136},{255,255,255},{244,192,32},{255,242,156},{176,116,12},{224,44,76},{90,104,120},{212,228,240},{255,152,168},{152,22,52}},
+  {{92,44,36},{190,100,66},{236,158,108},{252,196,144},{255,222,178},{20,16,38},{76,116,168},{52,84,136},{255,255,255},{244,192,32},{255,242,156},{176,116,12},{224,44,76},{90,104,120},{212,228,240},{255,152,168},{152,22,52}},
   {{74,12,24},{124,20,40},{168,28,52},{216,48,76},{244,84,104},{20,16,38},{76,116,168},{148,168,168},{255,255,255},{244,192,32},{255,242,156},{176,116,12},{224,44,76},{90,104,120},{212,228,240},{255,152,168},{152,22,52}},
   {{16,28,68},{28,52,116},{36,72,148},{52,100,188},{84,136,220},{20,16,38},{76,116,168},{148,168,168},{255,255,255},{244,192,32},{255,242,156},{176,116,12},{224,44,76},{90,104,120},{212,228,240},{255,152,168},{152,22,52}},
   {{20,28,48},{28,44,80},{40,64,108},{52,88,144},{76,116,176},{20,16,38},{76,116,168},{40,68,112},{68,104,160},{244,192,32},{255,242,156},{176,116,12},{224,44,76},{90,104,120},{212,228,240},{255,152,168},{152,22,52}},

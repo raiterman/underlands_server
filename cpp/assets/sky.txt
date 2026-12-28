@@ -6,4 +6,6 @@ logo 0 624 210 96
 sky_sun 211 624 112 112
 sky_cloud0 324 624 118 46
 sky_cloud1 443 624 84 34
-sky_cloud2 528 624 56 22
+sky_cloud2 528 624 56 24
+sky_isle0 585 624 84 66
+sky_isle1 670 624 58 50

@@ -1,0 +1,46 @@
+name: Build Windows Steam Client
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main, master, feature/store-trade-lock-ui ]
+    paths:
+      - 'cpp/**'
+      - '.github/workflows/build-windows.yml'
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install SDL2 and OpenSSL via vcpkg
+        uses: lukka/run-vcpkg@v11
+        with:
+          vcpkgGitCommitId: '2024.10.21'
+          vcpkgArguments: 'sdl2 openssl'
+          vcpkgTriplet: 'x64-windows'
+
+      - name: Configure and Build (Steam ON)
+        shell: pwsh
+        run: |
+          cmake -S cpp -B build-win -G "Visual Studio 17 2022" -A x64 `
+            -DSTEAM=ON `
+            -DCMAKE_TOOLCHAIN_FILE="$env:VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake" `
+            -DVCPKG_TARGET_TRIPLET=x64-windows
+          cmake --build build-win --config Release --target underlands
+
+      - name: Package Windows Steam Build
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist-win | Out-Null
+          Copy-Item build-win/Release/underlands.exe dist-win/
+          Copy-Item build-win/Release/*.dll dist-win/ -ErrorAction SilentlyContinue
+          Copy-Item -Recurse cpp/assets dist-win/assets
+          Set-Content -Path dist-win/steam_appid.txt -Value "1794310" -NoNewline
+
+      - name: Upload Windows Steam Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: bonk-worlds-windows-steam
+          path: dist-win/

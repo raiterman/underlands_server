@@ -3,6 +3,7 @@
 #pragma once
 #include "json.hpp"
 #include "sha256.hpp"
+#include <bitset>
 #include <algorithm>
 #include <array>
 #include <functional>
@@ -18,6 +19,7 @@ inline int WW = 200, WH = 64, GY = 30, SPAWN = 100;
 constexpr int OLD_W = 100, OLD_H = 40, OLD_GY = 18, OLD_SPAWN = 50;
 inline void worldSize(bool old) { WW = old ? OLD_W : 200; WH = old ? OLD_H : 64; GY = old ? OLD_GY : 30; SPAWN = old ? OLD_SPAWN : 100; }
 constexpr int T = 32, DOOR = 13, BEDROCK = 4, LAVA = 18, LOCK = 20, ATM = 21, XMAS_BLOCK = 22, EMERALD_BLK = 23, SAPPHIRE_BLK = 24, NEON_BLK = 25, ROYAL_BLK = 26, CANDY_BLK = 27, SUGARCANE = 28, CHANDELIER = 29, PLATFORM = 30, GOLD_PLATFORM = 31, BANK_PLATFORM = 32, VELVET = 33, VAULT = 34, ENTRANCE = 35, ROULETTE = 36, MUSICBOX = 37, PLATINUM = 38, LOVE = 39, FURNACE = 40, CRYSTAL = 41, WATER = 42, FISH = 43, WORLD_CLEARER = 49, DOOR_MOVER = 50, DIAMOND_FLASH = 807, BLOCK = 300, GLASS = 14, LAMP = 16, CAVE = 17, SEED = 100, GEAR = 200, MAX = 200, GEM = -1;
+constexpr int CLOUD_RING = 808, GEMINI_RING = 809, WIND_RING = 810, FORTUNE_RING = 811, FORCE_RING = 812;   // won from the Ringmaster in CARNIVAL, never sold
 inline bool isSpecialTool(int k) { return k == WORLD_CLEARER || k == DOOR_MOVER; }
 constexpr int PICKAXE = 201, CROWN = 202, WINGS = 203, XMAS_PICKAXE = 210, GOLD_ARMOR = 215, DIAMOND_SWORD = 218, GOLD_WINGS = 219, DEVIL_WINGS = 220, DOG = 221, CAT = 222, DRAGON = 223, PENGUIN = 224, SLIME = 225, ROD = 226, NEVER = 1<<30, ATM_GEMS = 560;
 constexpr double ATM_CD = 86400000.0, SPIN_MS = 3200, CRYSTAL_CHANCE = .15; constexpr int PLATINUM_WORTH = 100, FURNACE_LOVE = 200;
@@ -123,11 +125,14 @@ inline const Item ITEMS[] = {
   {276,"Golden Monocle",0,0,0,0,{},"Distinguished golden monocle.",false,false,"face",145},
   {277,"Heart Glasses",0,0,0,0,{},"Stylish rose-tinted heart frames.",false,false,"face",135},
   {WORLD_CLEARER,"World Clearer","world_clearer",0,0,0,{},"Clears every block, wall, water, lava and tree in your locked world, leaving only Bedrock, Locks and the Main Door.",false,false,nullptr,120},
+  {CLOUD_RING,"Cloud Ring",0,0,0,0,{},"Press up again in the air and a cloud carries you for a few seconds.",false,false,"ring",900}, {GEMINI_RING,"Gemini Ring",0,0,0,0,{},"Your twin walks beside you and does everything you do.",false,false,"ring",900},
+  {WIND_RING,"Ring of Winds",0,0,0,0,{},"You run a third faster.",false,false,"ring",900}, {FORTUNE_RING,"Ring of Fortune",0,0,0,0,{},"One block in four drops extra gems.",false,false,"ring",900}, {FORCE_RING,"Ring of Force",0,0,0,0,{},"Every punch hits harder.",false,false,"ring",900},
   {DOOR_MOVER,"Door Mover","door_mover",0,0,0,{},"Tap any open tile in your locked world to move your Main Door there.",false,false,nullptr,90},
 LUXURY_ITEMS_LIST
 };
 #include "blocks_data.hpp"
-inline const std::vector<const Item*>& allItems() { static const auto all = [] { std::vector<const Item*> v; for (auto& i : ITEMS) v.push_back(&i); for (auto& i : BLOCKS) v.push_back(&i); return v; }(); return all; }
+#include "sheet_data.hpp"
+inline const std::vector<const Item*>& allItems() { static const auto all = [] { std::vector<const Item*> v; for (auto& i : ITEMS) v.push_back(&i); for (auto& i : BLOCKS) v.push_back(&i); for (auto& i : SHEET_BLOCKS) v.push_back(&i); return v; }(); return all; }
 inline const Item* item(int k) { static const auto tab = [] { int mx = BLOCK+SEED; for (auto* i : allItems()) mx = std::max(mx, i->id); std::vector<const Item*> v(mx+1); for (auto* i : allItems()) v[i->id] = i; return v; }(); return k > 0 && k < int(tab.size()) ? tab[k] : nullptr; }
 inline const int RECIPES[][3] = {{1,2,5},{1,5,7},{1,7,8},{2,7,3},{2,5,6},{5,8,10},{2,10,9},{5,6,11},{9,11,12},{5,9,14},{2,9,15},{11,14,16},{5,18,14}};
 inline const std::vector<std::array<int, 3>>& recipes() { static const auto all = [] { std::vector<std::array<int, 3>> v; for (auto& q : RECIPES) v.push_back({q[0], q[1], q[2]}); for (auto& q : BLOCK_MIXES) v.push_back({q[0], q[1], q[2]}); return v; }(); return all; }
@@ -165,9 +170,9 @@ inline int mix(int a, int b) { for (auto& r : recipes()) if ((r[0]==a && r[1]==b
 inline bool isSeed(int n) { return (n > SEED && n < GEAR) || (n > BLOCK+SEED && n <= BLOCK+2*SEED); }
 inline bool isGear(int n) { return (n > GEAR && n < BLOCK) || (n >= 601 && n < 999); }
 inline bool isFish(int n) { return n >= FISH && n < FISH+6; }
-inline bool isGlow(int k) { return k == LAMP || k == LAVA || k == XMAS_BLOCK || k == NEON_BLK || k == CHANDELIER || k == CRYSTAL || k == 360 || (k > 365 && k < 371) || k == 392 || k == 400; }
-inline bool isDecorBlock(int k) { return (k >= XMAS_BLOCK && k <= CANDY_BLK) || (k >= PLATFORM && k <= WATER && k != PLATINUM); }
-inline bool isPlatform(int k) { return k >= PLATFORM && k <= BANK_PLATFORM; }
+inline bool isGlow(int k) { return k == LAMP || k == LAVA || k == XMAS_BLOCK || k == NEON_BLK || k == CHANDELIER || k == CRYSTAL || k == 360 || (k > 365 && k < 371) || k == 392 || k == 400 || sheetGlow(k); }
+inline bool isDecorBlock(int k) { return (k >= XMAS_BLOCK && k <= CANDY_BLK) || (k >= PLATFORM && k <= WATER && k != PLATINUM) || (k > SHEET && k <= SHEET_END); }
+inline bool isPlatform(int k) { return (k >= PLATFORM && k <= BANK_PLATFORM) || sheetPlat(k); }
 inline const LuxuryWear* luxWear(int k) { static const auto m = [] { std::map<int, const LuxuryWear*> t; for (auto& x : LUXURY_WEAR) t[x.id] = &x; return t; }(); auto i = m.find(k); return i == m.end() ? nullptr : i->second; }
 inline int itemPower(int k) { if (k == DIAMOND_SWORD) return 4; if (k == XMAS_PICKAXE) return 3; if (k == PICKAXE) return 2; if (auto* l = luxWear(k)) return l->power; return 1; }
 inline bool isWings(int k) { if (k == WINGS || k == GOLD_WINGS || k == DEVIL_WINGS || (k >= 255 && k <= 258)) return true; auto* l = luxWear(k); return l && l->wing; }
@@ -183,7 +188,8 @@ struct Deal { std::string id, cat, title, info; int price = 0, seeds = 0, rareIt
 inline const std::vector<Deal>& firstShop() { static const auto all = [] { std::vector<Deal> l; for (auto& o : SHOP) { Deal d; d.id = o.id; d.cat = o.cat; d.price = o.price; d.seeds = o.seeds; d.rareItem = o.rareItem; d.rareChance = o.rareChance; const int k = o.item; if (k) d.items = {{k, o.count}}; if (k == ATM || k == XMAS_BLOCK || k == SUGARCANE || k == CHANDELIER) d.cat = "farm"; d.star = k == DIAMOND_SWORD || d.price >= 1000000;
     d.gold = k == PICKAXE || k == XMAS_BLOCK || k == DIAMOND_SWORD || k == ROYAL_BLK || k == CHANDELIER || k == GOLD_WINGS || k == LOVE || d.price >= 50000; if (k == XMAS_BLOCK) d.info = "Contains 50 Holiday Gems (3% chance of a Holiday Pickaxe). Each block has a 3% chance of 50,000 gems!"; if (k == ROYAL_BLK) d.info = "Contains 25 Golden Frames. 5% chance of Golden Armor!";
     static const std::map<int, const char*> T = {{ATM,"ATM Pack"},{XMAS_BLOCK,"Holiday Pack"},{SUGARCANE,"Sugarcane Pack"},{CHANDELIER,"Chandelier Pack"},{EMERALD_BLK,"Emerald Pack"},{SAPPHIRE_BLK,"Sapphire Pack"},{NEON_BLK,"Neon Pack"},{ROYAL_BLK,"Royal Pack"},{CANDY_BLK,"Candy Pack"}}; if (auto t = T.find(k); t != T.end()) d.title = t->second; l.push_back(d); }
-    for (int f = 0; f < int(std::size(FAMILIES)); f++) { Deal d; d.id = "fam"+std::to_string(f+1); d.cat = "block"; d.title = FAMILIES[f]; d.price = 80+f*20; for (int n = 1; n <= 5; n++) d.items.push_back({BLOCK+f*5+n, 5}); l.push_back(d); } return l; }(); return all; }
+    for (int f = 0; f < int(std::size(FAMILIES)); f++) { Deal d; d.id = "fam"+std::to_string(f+1); d.cat = "block"; d.title = FAMILIES[f]; d.price = 80+f*20; for (int n = 1; n <= 5; n++) d.items.push_back({BLOCK+f*5+n, 5}); l.push_back(d); }
+    for (size_t f = 0; f < SHEET_SETS.size(); f++) { Deal d; d.id = "set"+std::to_string(f+1); d.cat = "block"; d.title = SHEET_SETS[f].name; d.price = SHEET_SETS[f].price; for (int k : SHEET_SETS[f].items) d.items.push_back({k, 5}); l.push_back(d); } return l; }(); return all; }
 inline J dealJ(const Deal& d) { J l = J::arr(); for (auto& [k, n] : d.items) l.push(J::list({k, n})); return J::obj({{"id",d.id}, {"cat",d.cat}, {"title",d.title}, {"info",d.info}, {"price",d.price}, {"seeds",d.seeds}, {"rareItem",d.rareItem}, {"rareChance",d.rareChance}, {"gold",d.gold}, {"star",d.star}, {"on",d.on}, {"items",l}}); }
 inline J catalogJ(const std::vector<Deal>& shop = firstShop()) {
   J its = J::arr(), sh = J::arr();
@@ -200,15 +206,16 @@ inline J catalogJ(const std::vector<Deal>& shop = firstShop()) {
   for (auto& d : shop) if (d.on) { J o = dealJ(d); o.set("title", d.name()); o.set("info", d.about()); o.set("item", d.items.empty() ? 0 : d.items[0].first); o.set("count", d.items.empty() ? 0 : d.items[0].second); sh.push(o); }
   return J::obj({{"t","catalog"}, {"items",its}, {"shop",sh}});
 }
-inline bool solid(int k) { return k > 0 && k != DOOR && k != ENTRANCE && k != WATER && k != CHANDELIER && k != ATM && k != LAMP && !isPlatform(k); }
+inline bool solid(int k) { return k > 0 && k != DOOR && k != ENTRANCE && k != WATER && k != CHANDELIER && k != ATM && k != LAMP && !isPlatform(k) && !sheetOpen(k); }
 inline int fdiv(double v) { return int(std::floor(v/T)); }
 
 using Map = std::vector<unsigned short>;
 struct Tree { int k; double end; int n; bool mixed; };
 struct Drop { int id, item, n; double x, y, from, born; };
-struct Profile { std::map<int,int> inv; int gems = 0; double seen = 0; int lv = 1, xp = 0; double made = 0, played = 0; std::string name, nick = ""; std::map<std::string,int> worn; bool mod = false; double mute = 0;   // nick = name fixed by the admin
-  bool blank() const { return !gems && inv.empty() && lv < 2 && !xp && nick.empty() && !mod && !mute; } };
+struct Profile { std::map<int,int> inv; int gems = 0; double seen = 0; int lv = 1, xp = 0; double made = 0, played = 0; std::string name, nick = ""; std::map<std::string,int> worn; bool mod = false; double mute = 0; struct { int stage = 0, need = 0, have = 0, item = 0, done = 0; } quest;   // nick = name fixed by the admin
+  bool blank() const { return !gems && inv.empty() && lv < 2 && !xp && nick.empty() && !mod && !mute && !quest.stage && !quest.done; } };
 using Profiles = std::map<std::string, std::shared_ptr<Profile>>;
+inline bool ours(const std::string& world) { return world == "START" || (world == "CARNIVAL" && WW != OLD_W); }   // built by hand, open to everyone
 inline int xpNeed(int lv) { return 50*(lv*lv+2); }   // to get from this level to the next
 struct Player { int id; std::string token, name, flag; std::shared_ptr<Profile> prof; double x, y, cool = 0, talk = 0, told = 0; J s = J(); bool moved = false, hidden = false; };   // hidden = a moderator nobody else sees
 struct Env { std::function<void(int, const J&)> send; std::function<double()> now, rand; const std::vector<Deal>* shop = nullptr; };
@@ -227,7 +234,7 @@ inline std::string deliver(Profile& p, const Deal& o, Env& env, std::map<int,int
 
 class World {
  public:
-  std::string name; Env& env; Profiles& profiles; Map map, bg; bool dirty = false, touched = false;
+  std::string name; Env& env; Profiles& profiles; Map map, bg; bool dirty = false, touched = false, hand = false;
   std::string ownerToken, ownerName; std::map<int, Player> players; std::map<int, Tree> trees; std::map<int, double> atms; std::map<int, Drop> drops; int nextDrop = 1;
   struct Gate { std::string label, id, to; bool open = true; }; std::map<int, Gate> gates;   // doors people place; `to` is "id", "WORLD" or "WORLD:id"
   struct Tune { int n; double at; }; std::map<int, Tune> tunes; struct Spin { int n = -1; double end = 0; int by = 0; }; std::map<int, Spin> spins;
@@ -247,8 +254,8 @@ class World {
     const bool grow = WW != OLD_W && packed(save["map"]) == OLD_W*OLD_H; const int ox = SPAWN-OLD_SPAWN, oy = GY-OLD_GY; auto place = [&](int key) { return grow && key >= 0 && key < OLD_W*OLD_H ? (key/OLD_W+oy)*WW+key%OLD_W+ox : grow ? -1 : key; };
     if (grow) { Map m, b; generate(OLD_SPAWN+1); if (!unpack(save["map"], m, OLD_W*OLD_H)) return; if (!unpack(save["bg"], b, OLD_W*OLD_H)) { b.assign(OLD_W*OLD_H, 0); std::fill(b.begin()+OLD_GY*OLD_W, b.end(), CAVE); }
       for (int x = 0; x < OLD_W; x++) { for (int y = 0; y < oy; y++) map[y*WW+x+ox] = bg[y*WW+x+ox] = 0; for (int y = 0; y < OLD_H; y++) { const int k = y*OLD_W+x; if (y >= OLD_H-2 && m[k] == BEDROCK) continue; map[place(k)] = m[k]; bg[place(k)] = b[k]; } } }
-    else if (!unpack(save["map"], map)) { generate(); return; }
-    touched = true; if (!grow && !unpack(save["bg"], bg)) { bg.assign(WW*WH, 0); std::fill(bg.begin()+GY*WW, bg.end(), CAVE); }
+    else if (!unpack(save["map"], map)) { if (ours(name) && WW != OLD_W) { if (name == "START") town(); else carnival(); } else generate(); return; }
+    hand = save["hand"].yes(); touched = true; if (!grow && !unpack(save["bg"], bg)) { bg.assign(WW*WH, 0); std::fill(bg.begin()+GY*WW, bg.end(), CAVE); }
     ownerToken = save["owner"]["token"].s; ownerName = save["owner"]["name"].s;
     if (!ownerToken.empty()) for (auto& f : save["owner"]["access"].a) if (goodToken(f["token"].s) && int(access.size()) < FRIENDS) access.push_back({nextFriend++, f["token"].s, f["name"].s});
     for (auto& t : save["trees"].a) if (t.a.size() == 2) { int k = t.a[1]["k"].i(), key = place(t.a[0].i(-1)); if (key >= 0 && key < WW*WH && item(k) && item(k)->grow) trees[key] = {k, t.a[1]["end"].num(), t.a[1]["n"].i(2), t.a[1]["mixed"].yes()}; }
@@ -270,7 +277,7 @@ class World {
     for (auto& [k, v] : atms) a.push(J::list({k, v}));
     for (auto& [k, v] : drops) d.push(dropJ(v));
     J g = J::arr(), u = J::arr(); for (auto& [k, v] : gates) g.push(J::list({k, J::obj({{"label",v.label}, {"id",v.id}, {"to",v.to}, {"open",v.open}})})); for (auto& [k, v] : tunes) u.push(J::list({k, v.n})); o.set("gates", g); o.set("tunes", u);
-    o.set("trees", t); o.set("atms", a); o.set("drops", d); return o;
+    if (hand) o.set("hand", true); o.set("trees", t); o.set("atms", a); o.set("drops", d); return o;
   }
   J ownerJ() const { if (ownerToken.empty()) return J(); J l = J::arr(); for (auto& f : access) l.push(J::obj({{"token",f.token}, {"name",f.name}})); return J::obj({{"token", ownerToken}, {"name", ownerName}, {"access", l}}); }
   // Level ground around the entrance, then rolling hills, two mountains and valleys, never steeper than a jump. Tunnels run below.
@@ -285,6 +292,94 @@ class World {
     if (WW != OLD_W) wild(level);
     map[(GY-1)*WW+SPAWN] = DOOR; map[GY*WW+SPAWN] = BEDROCK; spawnX = SPAWN; spawnY = GY - 1;
   }
+  // START, built by hand: x counts from the entrance, h from the ground up (0 is where people stand)
+  static constexpr int TOWN = 48;
+  bool guarded(const Player& p, int i) const { return hand && std::abs(i-SPAWN) <= TOWN && !p.prof->mod; }
+  void ground() {
+    generate(TOWN+3); hand = true; for (int x = -TOWN; x <= TOWN; x++) for (int h = -16; h < GY; h++) { const int key = (GY-1-h)*WW+SPAWN+x; map[key] = h >= 0 ? 0 : h < -3 && unsigned(x*7919+h*104729+x*x*31+h*x*17)%11 < 2 ? 2 : 1; bg[key] = h >= 0 ? 0 : CAVE; }
+    map[(GY-1)*WW+SPAWN] = DOOR; map[GY*WW+SPAWN] = BEDROCK; }
+  void town() {
+    auto F = [&](int x, int h, int k) { map[(GY-1-h)*WW+SPAWN+x] = k; }; auto B = [&](int x, int h, int k) { bg[(GY-1-h)*WW+SPAWN+x] = k; };
+    auto rect = [](int x0, int x1, int h0, int h1, auto f) { for (int x = x0; x <= x1; x++) for (int h = h0; h <= h1; h++) f(x, h); };
+    auto door = [&](int x, int h, const char* label, const char* id, const char* to) { F(x, h, ENTRANCE); gates[(GY-1-h)*WW+SPAWN+x] = {label, id, to, true}; };
+    ground();
+    // square: paved, an arch around the entrance, two fountains
+    rect(-10, 10, -1, -1, [&](int x, int h) { if (x) F(x, h, x%5 == 0 ? 1003 : 1001); }); rect(-10, 10, -2, -2, [&](int x, int h) { F(x, h, 1013); });
+    rect(-2, 2, 0, 4, [&](int x, int h) { B(x, h, 1026); }); for (int x : {-3, 3}) rect(x, x, 0, 4, [&](int x, int h) { B(x, h, 1016); }); rect(-4, 4, 5, 5, [&](int x, int h) { B(x, h, 1001); }); rect(-2, 2, 6, 6, [&](int x, int h) { B(x, h, x ? 1004 : 1022); });
+    F(0, 4, CHANDELIER); F(-1, 0, 1100); F(1, 0, 1100); F(-4, 6, 1091); F(4, 6, 1091); for (int s : {-1, 1}) { F(s*5, 0, 1116); F(s*7, 0, 1091); F(s*10, 0, 1118); }
+    // a house: back wall, log frame, plank floor upstairs, stepped roof
+    auto house = [&](int a, int b, int wall, int upper, int frame, int roof) {
+      rect(a, b, -1, -1, [&](int x, int h) { F(x, h, 3); }); rect(a+1, b-1, 0, 3, [&](int x, int h) { B(x, h, wall); }); rect(a+1, b-1, 4, 7, [&](int x, int h) { B(x, h, upper); });
+      for (int x : {a, b}) rect(x, x, 0, 7, [&](int x, int h) { B(x, h, frame); }); rect(a, b, 4, 4, [&](int x, int h) { F(x, h, 3); });
+      for (int n = 0; n < 4; n++) rect(a-1+n*(n > 1 ? 2 : 1), b+1-n*(n > 1 ? 2 : 1), 8+n, 8+n, [&](int x, int h) { F(x, h, roof); if (n) B(x, h, roof); }); for (int x : {a+3, b-3}) { B(x, 2, 1021); B(x, 6, 1021); } };
+    // store on the right
+    house(13, 25, 1023, 376, 346, 336); F(22, 4, PLATFORM); F(23, 4, PLATFORM); F(24, 1, PLATFORM); F(23, 2, PLATFORM); F(24, 4, PLATFORM);
+    F(15, 0, 1050); F(16, 0, 1051); F(18, 0, 1042); F(19, 0, 1047); F(20, 0, 1049); F(19, 3, CHANDELIER); F(15, 3, 1088); F(12, 3, 1092); F(17, 2, 1095);
+    F(15, 5, 1052); F(16, 5, MUSICBOX); F(18, 5, 1046); F(19, 5, 1047); F(20, 5, 1046); F(19, 7, 1055); F(14, 5, 1098); F(18, 7, 1089); F(20, 7, 1089); tunes[(GY-1-5)*WW+SPAWN+16] = {2, env.now()};
+    // library on the left, a bedroom above it
+    house(-25, -13, 33, 378, 350, 339); for (int x : {-22, -23, -24}) F(x, 4, PLATFORM); F(-24, 1, PLATFORM); F(-23, 2, PLATFORM);
+    F(-14, 0, 1098); F(-15, 0, 1043); F(-16, 0, 1044); F(-17, 0, 1043); F(-19, 0, 1046); F(-20, 0, 1047); F(-21, 0, 1053); F(-15, 1, 1044); F(-16, 1, 1043); F(-17, 1, 1044); F(-19, 3, CHANDELIER); F(-19, 2, 1097); F(-12, 3, 1092);
+    F(-15, 5, 1045); F(-16, 5, 1047); F(-18, 5, 1105); F(-20, 5, 1048); F(-17, 7, 1090); F(-18, 6, 1096); F(-14, 5, 1087);
+    // garden: pond with a bridge, a cherry tree to climb, flowers
+    for (int x = -43; x <= -36; x++) { const int d = x == -43 || x == -36 ? 1 : x == -42 || x == -37 ? 2 : 3; for (int h = -1; h >= -d; h--) { F(x, h, WATER); B(x, h, 0); } F(x, -d-1, 5); } rect(-44, -35, 1, 1, [&](int x, int h) { F(x, h, PLATFORM); }); F(-45, 0, PLATFORM); F(-34, 0, PLATFORM); F(-44, 2, 1091); F(-35, 2, 1091);
+    rect(-31, -30, 0, 8, [&](int x, int h) { B(x, h, 348); }); for (auto [x, h] : {std::pair{-32, 2}, {-29, 4}, {-32, 6}, {-29, 8}}) F(x, h, 1059);
+    const int crown[][3] = {{9, -34, -30}, {10, -35, -26}, {11, -34, -27}, {12, -33, -28}, {13, -31, -30}}; for (auto& c : crown) rect(c[1], c[2], c[0], c[0], [&](int x, int h) { F(x, h, (x+h*3)%7 == 0 ? 1028 : 1030); }); F(-29, 9, 0); rect(-34, -33, 9, 9, [&](int x, int h) { F(x, h, 1030); }); F(-29, 10, 1059); F(-29, 11, 1059); F(-29, 12, 1059); F(-31, 14, 1055); F(-33, 8, 1090); F(-27, 9, 1090);
+    F(-33, 0, 1102); F(-32, 0, 1101); F(-29, 0, 1101); F(-28, 0, 1102); F(-27, 0, 1109); F(-46, 0, 1106); F(-47, 0, 1107); F(-26, 0, 1091);
+    // playground: trampoline, clouds to jump on, a wheel, a lift into the sky
+    F(27, 0, 1091); F(29, 0, 1065); F(30, 0, 1065); rect(32, 34, 4, 4, [&](int x, int h) { F(x, h, GOLD_PLATFORM); }); rect(28, 30, 8, 8, [&](int x, int h) { F(x, h, 1061); }); rect(33, 35, 11, 11, [&](int x, int h) { F(x, h, 1061); }); F(33, 5, 1054); F(29, 9, 1114);
+    rect(32, 34, 1, 3, [&](int x, int h) { B(x, h, 1018); }); F(33, 2, ROULETTE); F(32, 0, 1112); F(34, 0, 1112);
+    rect(38, 38, 0, 15, [&](int x, int h) { F(x, h, 1066); }); for (int x : {37, 39}) { rect(x, x, 0, 2, [&](int x, int h) { B(x, h, 1014); }); F(x, 3, 1090); } F(41, 0, 1106); F(42, 0, 1098); F(44, 0, 1107); F(46, 0, 1106); F(47, 0, 1091); F(-48, 0, 1091);
+    // sky garden above the square
+    for (int n = 0; n < 4; n++) rect(-9+n*2, 9-n*2, 15-n, 15-n, [&](int x, int h) { F(x, h, n ? n == 3 ? 2 : 1 : 1); }); for (int x = 12; x < 37; x += 6) rect(x, std::min(37, x+3), 14+x/6%2, 14+x/6%2, [&](int x, int h) { F(x, h, 1061); });
+    const char* heart[] = {".##.##.", "#######", "#######", ".#####.", "..###..", "...#..."}; for (int j = 0; j < 6; j++) for (int i = 0; i < 7; i++) if (heart[j][i] == '#') B(i-3, 22-j, (i == 1 && j == 1) || (i == 2 && j == 0) ? 330 : 342);
+    F(-8, 16, 1106); F(-6, 16, 1101); F(-4, 16, 1091); F(4, 16, 1091); F(6, 16, 1102); F(8, 16, 1106); F(2, 16, 1116); door(-2, 16, "Back to the square", "SKY", "SQUARE");
+    // crystal grotto under the square
+    rect(-20, 20, -12, -7, [&](int x, int h) { const int roof = std::abs(x) > 17 ? -9 : std::abs(x) > 12 ? -8 : -7; if (h > roof) return; F(x, h, 0); B(x, h, (x+40)/6%2 ? 1011 : 1012); }); rect(-20, 20, -13, -13, [&](int x, int h) { F(x, h, x%4 ? 1005 : 1006); });
+    for (int x = 5; x <= 11; x++) { F(x, -13, WATER); F(x, -14, x == 5 || x == 11 ? 1007 : WATER); F(x, -15, 1007); }
+    const int gem[] = {341, 344, 343, 342}; int q = 0; for (int x : {-18, -14, -9, -4, 4, 9, 14, 18}) { const int roof = std::abs(x) > 17 ? -9 : std::abs(x) > 12 ? -8 : -7; F(x, roof, gem[q++%4]); } F(-16, -12, 344); F(-15, -12, 341); F(-15, -11, 341); F(15, -12, 343); F(16, -12, 342); F(16, -11, 342);
+    for (int x : {-11, -6, 3, 13}) F(x, -12, 1104); F(-19, -12, 1103); F(19, -12, 1114); F(-8, -10, LAMP); F(8, -10, LAMP); F(-13, -12, 1036); door(0, -12, "Back to the square", "CAVE", "SQUARE");
+    door(11, 0, "To the CARNIVAL!", "CARNIVAL", "CARNIVAL:GATE"); door(-8, 0, "Crystal Grotto", "SQUARE", "CAVE"); door(8, 0, "Sky Garden", "SQUARE2", "SKY");
+    for (int key = 0; key < WW*WH; key++) if (map[key] != ENTRANCE) gates.erase(key);
+  }
+  // CARNIVAL: a fairground with a wheel, a pond to fish in and the big top, where the Ringmaster stands
+  static constexpr int MASTER = 23;
+  void carnival() {
+    ground(); auto F = [&](int x, int h, int k) { map[(GY-1-h)*WW+SPAWN+x] = k; }; auto B = [&](int x, int h, int k) { bg[(GY-1-h)*WW+SPAWN+x] = k; }; auto stripe = [](int x) { return (x+400)/2%2 ? 302 : 301; };
+    auto rect = [](int x0, int x1, int h0, int h1, auto f) { for (int x = x0; x <= x1; x++) for (int h = h0; h <= h1; h++) f(x, h); };
+    rect(-35, 46, -1, -1, [&](int x, int h) { if (x) F(x, h, x%6 ? 3 : 26); });
+    // gate, strings of paper lanterns, balloons
+    for (int x : {-4, 4}) rect(x, x, 0, 5, [&](int x, int h) { B(x, h, 27); }); rect(-5, 5, 6, 6, [&](int x, int h) { B(x, h, stripe(x*2)); }); rect(-3, 3, 7, 7, [&](int x, int h) { B(x, h, x ? 25 : 1022); }); rect(-3, 3, 0, 5, [&](int x, int h) { B(x, h, 378); });
+    for (int x = -2; x <= 2; x += 2) F(x, 5, 1088); F(-5, 7, 1090); F(5, 7, 1090); const int fly[][2] = {{-11, 9}, {-8, 12}, {-5, 10}, {-2, 14}, {1, 11}, {5, 13}, {7, 10}, {38, 12}, {41, 15}, {44, 12}, {-40, 11}, {-37, 14}, {-43, 13}}; int q = 0; for (auto& b : fly) B(b[0], b[1], 366+q++%5);
+    F(-2, 0, 1100); F(2, 0, 1100); gates[(GY-1)*WW+SPAWN+5] = {"Back to START", "GATE", "START:CARNIVAL", true}; F(5, 0, ENTRANCE); F(-6, 0, 1091); F(7, 0, 1091);
+    // big top
+    const int c = MASTER; rect(c-12, c+12, 0, 8, [&](int x, int h) { B(x, h, stripe(x-c+1)); }); for (int n = 0; n < 7; n++) rect(c-14+2*n, c+14-2*n, 9+n, 9+n, [&](int x, int h) { F(x, h, n == 6 ? 26 : stripe(x-c+1)); B(x, h, 302); }); F(c, 16, 1054); F(c-13, 10, 1090); F(c+13, 10, 1090);
+    for (int x : {c-12, c+12}) rect(x, x, 0, 8, [&](int x, int h) { B(x, h, 26); }); rect(c-11, c+11, 8, 8, [&](int x, int h) { B(x, h, x%2 ? 25 : 302); }); rect(c-7, c+7, -1, -1, [&](int x, int h) { F(x, h, 361); }); rect(c-2, c+2, 0, 0, [&](int x, int h) { F(x, h, 26); });
+    rect(c-3, c+3, 1, 6, [&](int x, int h) { B(x, h, std::abs(x-c) == 3 || h == 6 ? 26 : 378); }); for (int s : {-1, 1}) { F(c+s*3, 0, 1087); F(c+s*6, 8, CHANDELIER); F(c+s*9, 7, 1055); F(c+s*5, 0, 1074); F(c+s*8, 0, 1046); F(c+s*9, 0, 1046); F(c+s*10, 0, 1111); F(c+s*11, 0, 1111); F(c+s*11, 1, 1111); B(c+s*6, 4, 1021); B(c+s*9, 4, 1021); } F(c, 8, CHANDELIER);
+    F(c+7, 0, MUSICBOX); tunes[(GY-1)*WW+SPAWN+c+7] = {3, env.now()};
+    // big wheel: rim and spokes behind, cabins to stand on, a beam that lifts you up
+    const int wx = -24, wh = 11; rect(wx-9, wx+9, wh-9, wh+9, [&](int x, int h) { const int dx = x-wx, dh = h-wh; const double d = std::hypot(dx, dh); if (std::fabs(d-8) < .55) B(x, h, 25); else if (d < 1.5) B(x, h, 26); else if (d < 8 && (!dx || !dh || std::abs(dx) == std::abs(dh))) B(x, h, 335); });
+    rect(0, 0, 0, wh-2, [&](int, int h) { const int w = (wh-h)/2; for (int s : {-1, 1}) if (!bg[(GY-1-h)*WW+SPAWN+wx+s*w]) B(wx+s*w, h, 332); }); const int CAB[] = {302, 303, 304, 307, 308, 309, 317, 330}; for (int k = 0; k < 8; k++) { const int x = wx+int(std::lround(8*std::cos(k*.7854))), h = wh+int(std::lround(8*std::sin(k*.7854))); B(x, h, CAB[k]); B(x, h+1, CAB[k]); rect(x-1, x+1, h-1, h-1, [&](int x, int h) { F(x, h, GOLD_PLATFORM); }); }
+    rect(-13, -13, 0, 19, [&](int x, int h) { F(x, h, 1067); }); rect(-15, -14, 10, 10, [&](int x, int h) { F(x, h, GOLD_PLATFORM); }); rect(-21, -14, 18, 18, [&](int x, int h) { F(x, h, GOLD_PLATFORM); }); F(-29, 0, 1112); F(-19, 0, 1112); F(-33, 0, 1091);
+    // a stall with prizes
+    rect(-11, -7, 0, 2, [&](int x, int h) { B(x, h, 1018); }); rect(-12, -6, 3, 3, [&](int x, int h) { F(x, h, stripe(x*2)); }); F(-11, 0, 1051); F(-10, 0, 1050); F(-9, 0, 1047); F(-8, 0, 1114); F(-7, 0, 1118); F(-9, 2, ROULETTE); F(-11, 2, 1057); F(-7, 2, 1058);
+    // pond with a pier
+    for (int x = -46; x <= -36; x++) { const int d = std::min({x+47, -35-x, 3}); for (int h = -1; h >= -d; h--) { F(x, h, WATER); B(x, h, 0); } F(x, -d-1, 5); } rect(-41, -35, 1, 1, [&](int x, int h) { F(x, h, PLATFORM); }); F(-34, 0, PLATFORM); F(-41, 2, 1091); F(-47, 0, 1106); F(-48, 0, 1091);
+    // bouncy corner
+    F(39, 0, 1065); F(40, 0, 1065); rect(42, 44, 4, 4, [&](int x, int h) { F(x, h, 1061); }); rect(37, 39, 7, 7, [&](int x, int h) { F(x, h, 1061); }); rect(42, 45, 10, 10, [&](int x, int h) { F(x, h, 1061); }); F(44, 11, 1114); F(43, 5, 1102); F(43, 0, 1112); F(45, 0, 1106); F(47, 0, 1091);
+  }
+  bool master(const Player& p) const { return name == "CARNIVAL" && hand && std::hypot(p.x-((SPAWN+MASTER)*T+16), p.y-(GY-1)*T) < T*4; }
+  // Five tasks in a row: break blocks, harvest trees, catch fish, defeat cave creatures, bring something. The last one pays with a ring.
+  J questJ(const Player& p) const { const auto& q = p.prof->quest; return J::obj({{"t","quest"}, {"stage",q.stage}, {"need",q.need}, {"have",q.stage == 5 ? std::min(q.need, count(p, q.item)) : q.have}, {"item",q.item}, {"done",q.done}}); }
+  void task(Player& p, int stage) { auto& q = p.prof->quest; static const int LO[] = {0, 30, 5, 3, 5, 15}, MORE[] = {0, 21, 4, 3, 4, 11}, WANT[] = {3, 5, 6, 7, 14, 15}; q.stage = stage; q.need = LO[stage]+pick(MORE[stage]); q.have = 0; q.item = WANT[pick(6)]; }
+  void did(Player& p, int stage) { auto& q = p.prof->quest; if (q.stage != stage || q.have >= q.need) return; q.have++; dirty = true; env.send(p.id, questJ(p)); if (q.have == q.need) say(p, "Task done! Go back to the Ringmaster in CARNIVAL"); }
+  void ringmaster(Player& p, const std::string& a) {
+    if (!master(p)) return; auto& q = p.prof->quest; const auto party = [&](int n) { cast(J::obj({{"t","party"}, {"x",(SPAWN+MASTER)*T+16}, {"y",(GY-1)*T}, {"n",n}})); }; int won = 0; bool paid = false;
+    if (a == "start" && !q.stage) task(p, 1); else if (a == "quit" && q.stage) q.stage = 0;
+    else if (a == "turn" && q.stage) { if (q.stage == 5) { if (count(p, q.item) < q.need) return; if (tradeOf(p.id)) return say(p, "Finish the trade first"); take(p, q.item, q.need); } else if (q.have < q.need) return; paid = true;
+      if (q.stage < 5) { p.prof->gems = std::min(2000000000, p.prof->gems+q.stage*100); party(1); task(p, q.stage+1); }
+      else { std::vector<int> l; for (int k = CLOUD_RING; k <= FORCE_RING; k++) if (!count(p, k)) l.push_back(k); if (l.empty()) p.prof->gems = std::min(2000000000, p.prof->gems+5000); else { won = l[pick(int(l.size()))]; p.prof->inv[won]++; } q.stage = 0; q.done++; party(5); cast(J::obj({{"t","chat"}, {"id",0}, {"name","Ringmaster"}, {"s",won ? p.name+" finished all five acts and won the "+nameOfItem(won)+"!" : p.name+" finished all five acts and won 5,000 gems!"}})); learn(p, 60); }
+      bag(p); }
+    dirty = true; J m = questJ(p); m.set("talk", true); m.set("won", won); m.set("paid", paid); env.send(p.id, m); }
   // Lakes, and stairs that lead down to the tunnels. Only ground that nobody has built on is touched.
   void wild(int level) {
     auto plain = [](int k) { return !k || k == 1 || k == 2 || k == 11 || k == 12 || k == LAVA || k == BEDROCK; };
@@ -308,7 +403,7 @@ class World {
     J gs = J::arr(), ts = J::arr(), ss = J::arr(); for (auto& g : gates) gs.push(gateMsg(g.first)); for (auto& u : tunes) ts.push(tuneMsg(u.first)); for (auto& q : spins) ss.push(J::obj({{"key",q.first}, {"n",q.second.n}})); m.set("gates", gs); m.set("tunes", ts); m.set("spins", ss);
     for (int k : map) a.push(k); for (int k : bg) b.push(k); for (auto& t : trees) tr.push(treeMsg(t.first)); for (auto& q : atms) am.push(atmMsg(q.first)); for (auto& d : drops) dr.push(dropJ(d.second)); for (auto& q : players) if (!q.second.hidden) pl.push(pub(q.second)); m.set("hidden", p.hidden);
     m.set("map", a); m.set("bg", b); m.set("trees", tr); m.set("atms", am); m.set("drops", dr); m.set("players", pl); m.set("inv", bagJ(prof->inv)); m.set("gems", prof->gems); m.set("mod", prof->mod); m.set("lv", prof->lv); m.set("xp", prof->xp); m.set("need", xpNeed(prof->lv)); m.set("wear", wornJ(prof->worn));
-    players.emplace(id, std::move(p)); env.send(id, m); dirty = true; for (auto& q : lines) env.send(id, bobMsg(q.first));
+    if (name == "CARNIVAL" && hand) m.set("npc", J::list({(SPAWN+MASTER)*T+16, (GY-1)*T})); players.emplace(id, std::move(p)); env.send(id, m); env.send(id, questJ(players.at(id))); dirty = true; for (auto& q : lines) env.send(id, bobMsg(q.first));
     for (auto& f : access) if (f.token == token) f.name = nm;
     if (!ownerToken.empty()) { if (ownerToken == token) ownerName = nm; tellFriends(); }
   }
@@ -362,8 +457,10 @@ class World {
       p.cool = now+150;
       if (t == "hit" && at(i, j) == ROULETTE) { spin(p, j*WW+i); if (!mayBreak(p)) return; }
       if (!mayBreak(p)) { if (now > p.told) { p.told = now+1500; say(p, "This world is locked. Owner: "+ownerName); } return; }
+      if (guarded(p, i)) { if (now > p.told) { p.told = now+2500; say(p, "This place is protected. Build past the last lantern on either side, or make your own world!"); } return; }
       if (t == "hit") hit(p, i, j); else use(p, i, j, m["item"].isInt() ? m["item"].i() : 0);
-    } else if (t == "look" || t == "gate" || t == "tune" || t == "cook" || t == "empty") fit(p, m);
+    } else if (t == "look" || t == "gate" || t == "tune" || t == "cook" || t == "empty") { if (!guarded(p, m["i"].i(-999))) fit(p, m); }
+    else if (t == "ring") ringmaster(p, m["a"].s);
     else if (t == "clearworld") clearWorld(p);
     else if (t == "access") friends(p, m);
     else if (t == "trade") trade(p, m);
@@ -392,11 +489,12 @@ class World {
       for (int k = 0; k < n; k++) { if (sx && blocked(q.x+sx, q.y, w, h)) { sx = 0; if (q.kind) { q.vx = -q.vx*.5; q.dir = -q.dir; } } q.x += sx; if (sy && blocked(q.x, q.y+sy, w, h)) { if (sy > 0) { q.ground = true; if (!q.kind) q.y = std::floor((q.y+sy)/T)*T; } q.vy = 0; sy = 0; } q.y += sy; }
       if (q.y > WH*T) { it = mobs.erase(it); continue; } ++it; }
     if ((beat = !beat)) for (auto& [id, p] : players) { J l = J::arr(); for (auto& [n, q] : mobs) if (std::fabs(q.x-p.x) < 30*T && std::fabs(q.y-p.y) < 24*T) l.push(J::list({n, q.kind, std::round(q.x), std::round(q.y), int(q.face), q.hp})); if (l.a.empty() && !sees.count(id)) continue; if (l.a.empty()) sees.erase(id); else sees.insert(id); env.send(id, J::obj({{"t","mobs"}, {"l",l}})); } }
-  static int strength(const Player& p) { auto h = p.prof->worn.find("hand"); return h == p.prof->worn.end() ? 1 : itemPower(h->second); }
+  static int strength(const Player& p) { auto h = p.prof->worn.find("hand"); return (h == p.prof->worn.end() ? 1 : itemPower(h->second))+ringed(p, FORCE_RING); }
+  static bool ringed(const Player& p, int k) { auto h = p.prof->worn.find("ring"); return h != p.prof->worn.end() && h->second == k; }
   void smack(Player& p, int n) {
     const double now = env.now(); auto it = mobs.find(n); if (it == mobs.end() || now < p.cool || std::hypot(it->second.x-p.x, it->second.y-p.y) > T*3.4) return; p.cool = now+150; Mob& q = it->second; q.hp -= strength(p); q.stun = now+260; q.vx = q.x < p.x ? -150 : 150; q.vy = q.kind ? -60 : -170;
     if (q.hp > 0) return cast(J::obj({{"t","smack"}, {"id",n}, {"hp",q.hp}})); const Mob d = q; mobs.erase(it); cast(J::obj({{"t","slain"}, {"id",n}, {"kind",d.kind}, {"x",std::round(d.x)}, {"y",std::round(d.y)}, {"by",p.id}}));
-    const int i = std::clamp(fdiv(d.x), 0, WW-1), j = std::clamp(fdiv(d.y-10), 0, WH-1); drop(i, j, GEM, d.kind ? 1+pick(5) : 3+pick(7)); if (env.rand() < .08) drop(i, j, SEED+BLOCK+1+pick(100), 1); learn(p, d.kind ? 2 : 4); }
+    const int i = std::clamp(fdiv(d.x), 0, WW-1), j = std::clamp(fdiv(d.y-10), 0, WH-1); drop(i, j, GEM, d.kind ? 1+pick(5) : 3+pick(7)); if (env.rand() < .08) drop(i, j, SEED+BLOCK+1+pick(100), 1); learn(p, d.kind ? 2 : 4); did(p, 4); }
   // A rod in the hand and a click on water casts; the next click pulls the line in, and only pays while a fish bites.
   J bobMsg(int id) { auto l = lines.find(id); return l == lines.end() ? J::obj({{"t","bob"}, {"id",id}, {"s",0}}) : J::obj({{"t","bob"}, {"id",id}, {"key",l->second.key}, {"s",l->second.until > 0 ? 2 : 1}}); }
   void reel(int id) { if (lines.erase(id)) cast(bobMsg(id)); }
@@ -405,7 +503,7 @@ class World {
   void angle(Player& p, const J& m) {
     const double now = env.now(); if (now < p.cool) return; p.cool = now+250;
     if (auto l = lines.find(p.id); l != lines.end()) { const bool got = l->second.until > now; reel(p.id); if (!got) return say(p, "Too early! Wait until the float dips");
-      static const double C[] = {.12, .5, .74, .88, .96, 1}; const double q = env.rand(); int k = 0; while (k < 5 && q >= C[k]) k++; k += FISH; if (count(p, k) >= MAX) return say(p, "Your inventory is full"); p.prof->inv[k]++; bag(p); cast(J::obj({{"t","catch"}, {"id",p.id}, {"item",k}})); return learn(p, k == FISH ? 1 : 3+item(k)->gem/10); }
+      static const double C[] = {.12, .5, .74, .88, .96, 1}; const double q = env.rand(); int k = 0; while (k < 5 && q >= C[k]) k++; k += FISH; if (count(p, k) >= MAX) return say(p, "Your inventory is full"); p.prof->inv[k]++; bag(p); cast(J::obj({{"t","catch"}, {"id",p.id}, {"item",k}})); did(p, 3); return learn(p, k == FISH ? 1 : 3+item(k)->gem/10); }
     if (!m["i"].isInt() || !m["j"].isInt() || !rod(p)) return; const int i = m["i"].i(); int j = m["j"].i(); if (i < 0 || i >= WW || j < 0 || j >= WH || map[j*WW+i] != WATER || std::hypot(i*T+16-p.x, j*T+16-(p.y-15)) > T*6) return; while (j > 0 && map[(j-1)*WW+i] == WATER) j--;
     lines[p.id] = {j*WW+i, bite()}; cast(bobMsg(p.id)); }
   // call about 15 times a second
@@ -521,14 +619,14 @@ class World {
     if (!tree && !I.grow && !I.lock && k != ATM && !isDecorBlock(k)) { if (k != BEDROCK) return; if (!p.prof->mod) return say(p, "Bedrock cannot be broken"); if (key == (spawnY+1)*WW+spawnX) return say(p, "The block under the entrance has to stay"); }
     if (!tree && !wall && trees.count(key-WW)) return say(p, "Remove the tree on top first");
     if (!tree && !wall && I.lock && !ownerToken.empty() && ownerToken != p.token) return say(p, "Only the owner can remove the lock");
-    if (tree && tr->second.end <= now) { int n = tr->second.n; trees.erase(tr); cast(J::obj({{"t","tree"}, {"key",key}, {"k",0}, {"by",p.id}, {"harvest",k}})); drop(i, j, k, n); if (env.rand() < .3) drop(i, j, SEED+k, 1); gems(i, j, I.gem+5, .9); dirty = true; return learn(p, 3+I.gem/20); }
+    if (tree && tr->second.end <= now) { int n = tr->second.n; trees.erase(tr); cast(J::obj({{"t","tree"}, {"key",key}, {"k",0}, {"by",p.id}, {"harvest",k}})); drop(i, j, k, n); if (env.rand() < .3) drop(i, j, SEED+k, 1); gems(i, j, I.gem+5, .9); dirty = true; did(p, 2); return learn(p, 3+I.gem/20); }
     if (!tree && !wall && k == ATM && mayBuild(p.token)) {   // a moderator does not empty other people's machines
       auto atIt = atms.find(key); if (atIt == atms.end()) atIt = atms.emplace(key, now+ATM_CD).first;
       if (atIt->second <= now) { atIt->second = now+ATM_CD; dmg.erase(key); dirty = touched = true; cast(atmMsg(key)); drop(i, j, GEM, ATM_GEMS); say(p, "The ATM paid out 560 gems!"); return; }
     }
     auto old = dmg.find(key); const int power = strength(p), n = (old != dmg.end() && now-old->second.at < 4000 ? old->second.n : 0)+power, hp = tree ? 4 : k == BEDROCK ? 8 : I.hp;
     if (n < hp) { dmg[key] = {n, now}; return cast(J::obj({{"t","dmg"}, {"key",key}, {"n",n}, {"hp",hp}, {"k",k}, {"by",p.id}})); }
-    dmg.erase(key); dirty = touched = true;
+    dmg.erase(key); dirty = touched = true; if (!tree) { did(p, 1); if (ringed(p, FORTUNE_RING) && env.rand() < .25) drop(i, j, GEM, 1+pick(3)); }
     if (tree) { trees.erase(tr); cast(J::obj({{"t","tree"}, {"key",key}, {"k",0}, {"harvest",k}})); if (env.rand() < .5) drop(i, j, SEED+k, 1); return; }
     if (wall && isDecorBlock(k)) { bg[key] = 0; cast(J::obj({{"t","bg"}, {"key",key}, {"k",0}, {"was",k}, {"by",p.id}})); return drop(i, j, k, 1); }
     if (wall) { bg[key] = 0; cast(J::obj({{"t","bg"}, {"key",key}, {"k",0}, {"was",k}, {"by",p.id}})); if (env.rand() < .2) drop(i, j, SEED+k, 1); if (env.rand() < .2) drop(i, j, k, 1); gems(i, j, 3, .6); return learn(p, 1); }
@@ -548,6 +646,7 @@ class World {
       }
       return;
     }
+    if (sheetBomb(k)) return blast(i, j, k == SHEET_SETS[14].items[0] ? 1 : 2);
     if (isDecorBlock(k)) return drop(i, j, k, 1);
     if (I.lock) { ownerToken.clear(); ownerName.clear(); access.clear(); tellOwner(); return drop(i, j, k, 1); }
     if (env.rand() < .27) drop(i, j, SEED+k, 1);
@@ -556,9 +655,18 @@ class World {
     else gems(i, j, I.gem, .85);
     learn(p, 1+I.gem/40);
   }
+ public:
+  // a bomb takes the blocks around it along; locks, doors and bedrock hold. In START, which is everyone's, it only makes noise
+  void blast(int i, int j, int r) {
+    cast(J::obj({{"t","boom"}, {"key",j*WW+i}, {"r",r}})); if (ours(name)) return;
+    for (int y = std::max(0, j-r); y <= std::min(WH-1, j+r); y++) for (int x = std::max(0, i-r); x <= std::min(WW-1, i+r); x++) { const int key = y*WW+x, k = map[key]; if (std::hypot(x-i, y-j) > r+.5) continue;
+      if (trees.erase(key)) { dmg.erase(key); cast(treeMsg(key)); } if (!k || k == BEDROCK || k == DOOR || k == ENTRANCE || k == ATM || k == FURNACE || k == WATER || (item(k) && item(k)->lock)) continue;
+      map[key] = 0; dmg.erase(key); tunes.erase(key); spins.erase(key); touched = true; cast(J::obj({{"t","tile"}, {"key",key}, {"k",0}})); }
+    for (int x = std::max(0, i-r); x <= std::min(WW-1, i+r); x++) resettle(x); }
+ private:
   void clearWorld(Player& p) {
     if (!count(p, WORLD_CLEARER)) return;
-    if (name == "START") return say(p, "START cannot be cleared");
+    if (ours(name)) return say(p, name+" cannot be cleared");
     if (ownerToken.empty()) return say(p, "Lock this world with a World Lock first");
     if (ownerToken != p.token) return say(p, "Only the world owner can clear this world");
     for (int k = 0; k < WW*WH; k++) {
@@ -579,7 +687,7 @@ class World {
     if (!isItem(it) || !count(p, it) || isGear(it) || isFish(it)) return; const int key = j*WW+i; const double now = env.now(); auto tr = trees.find(key); auto spend = [&] { take(p, it, 1); bag(p); };
     if (it == WORLD_CLEARER) { return clearWorld(p); }
     if (it == DOOR_MOVER) {
-      if (name == "START") return say(p, "Cannot move the Main Door in START");
+      if (ours(name)) return say(p, "Cannot move the Main Door in "+name);
       if (ownerToken.empty()) return say(p, "Lock this world with a World Lock first");
       if (ownerToken != p.token) return say(p, "Only the world owner can move the Main Door");
       if (j < 0 || j >= WH - 2) return say(p, "Place the Main Door higher up");
@@ -606,7 +714,7 @@ class World {
       } else { if (map[key]) return; if (!solid(at(i, j+1))) return say(p, "Seeds are planted on top of a block"); trees[key] = {k, now+item(k)->grow*1000., 2+pick(4), false}; }
       touched = true; cast(treeMsg(key)); return spend(); }
     const Item& I = *item(it); if (map[key] || tr != trees.end() || (I.bg && bg[key])) return;
-    if (I.lock && name == "START") return say(p, "START is open to everyone and cannot be locked. Create your own world!");
+    if (I.lock && ours(name)) return say(p, name+" is open to everyone and cannot be locked. Create your own world!");
     if (I.lock && !ownerToken.empty()) return say(p, "This world already has a lock");
     if (I.bg) { bg[key] = it; touched = true; dmg.erase(key); cast(J::obj({{"t","bg"}, {"key",key}, {"k",it}})); return spend(); }
     if (solid(it)) for (auto& [id, q] : players) if (!q.hidden && i*T < q.x+9 && i*T+T > q.x-9 && j*T < q.y-.5 && j*T+T > q.y-29) return;
@@ -624,18 +732,19 @@ class Hub {
  public:
   struct Conn { std::string token, name, flag; World* world = nullptr; std::string real = ""; double since = 0; bool hidden = false; };   // real = name before the admin fixed one
   Env env; Profiles profiles; std::map<std::string, std::unique_ptr<World>> worlds; std::map<int, Conn> conns; bool changed = false; int adGems = 0; std::map<std::string, double> paid; struct Order { std::string token; int gems, cents; bool done; double at; }; std::map<std::string, Order> orders; std::vector<J> log;   // log = what the admin did, newest first   // adGems > 0: watching a video pays; paid = transactions already counted
-  std::vector<Deal> shop = firstShop(); bool ownShop = false; int shopVer = 3;   // ownShop = the admin changed it, so it is saved
+  std::vector<Deal> shop = firstShop(); bool ownShop = false; int shopVer = 4;   // ownShop = the admin changed it, so it is saved
   Hub(Env e, const J& save = J()) : env(std::move(e)) {
     env.shop = &shop; if (save["shop"].t == J::Arr) { ownShop = true; shop.clear(); for (auto& q : save["shop"].a) { Deal d; if (dealOf(q, d).empty() && !dealAt(q["id"].s)) { d.id = q["id"].s; shop.push_back(d); } } if (save["shopVer"].i() < shopVer) for (auto& f : firstShop()) if (!dealAt(f.id)) shop.push_back(f); }
-    for (auto& [t, v] : save["profiles"].o) { auto p = std::make_shared<Profile>(); p->gems = v["gems"].i(); p->seen = v["seen"].num(); p->lv = std::clamp(v["lv"].i(1), 1, 1000); p->xp = std::max(0, v["xp"].i()); p->name = v["name"].s; p->made = v["made"].num(); if (p->made <= 0) p->made = p->seen; p->played = v["played"].num(); p->nick = World::clean(v["nick"].s, 20); p->mod = v["mod"].yes(); p->mute = v["mute"].num(); for (auto& [k, n] : v["inv"].o) { int id = atoi(k.c_str()); if (isItem(id) && n.i() > 0) p->inv[id] = std::min(MAX, n.i()); } for (auto& [k, n] : v["worn"].o) if (isGear(n.i()) && isItem(n.i()) && k == item(n.i())->wear) p->worn[k] = n.i(); profiles[t] = p; }
+    for (auto& [t, v] : save["profiles"].o) { auto p = std::make_shared<Profile>(); p->gems = v["gems"].i(); p->seen = v["seen"].num(); p->lv = std::clamp(v["lv"].i(1), 1, 1000); p->xp = std::max(0, v["xp"].i()); p->name = v["name"].s; p->made = v["made"].num(); if (p->made <= 0) p->made = p->seen; p->played = v["played"].num(); p->nick = World::clean(v["nick"].s, 20); p->mod = v["mod"].yes(); p->mute = v["mute"].num(); if (const auto& q = v["quest"].a; q.size() == 5) p->quest = {std::clamp(q[0].i(), 0, 5), std::max(1, q[1].i()), std::max(0, q[2].i()), item(q[3].i()) ? q[3].i() : 3, std::max(0, q[4].i())}; for (auto& [k, n] : v["inv"].o) { int id = atoi(k.c_str()); if (isItem(id) && n.i() > 0) p->inv[id] = std::min(MAX, n.i()); } for (auto& [k, n] : v["worn"].o) if (isGear(n.i()) && isItem(n.i()) && k == item(n.i())->wear) p->worn[k] = n.i(); profiles[t] = p; }
     for (auto& [n, v] : save["accounts"].o) if (isAcc(v["token"].s)) { Account a{v["name"].s, v["token"].s, v["salt"].s, v["hash"].s, {}}; for (auto& [h, t] : v["open"].o) a.open[h] = t.num(); accounts[n] = a; }
     for (auto& [t, v] : save["paid"].o) paid[t] = v.num(); for (auto& [t, v] : save["orders"].o) orders[t] = {v["who"].s, v["gems"].i(), v["cents"].i(), v["done"].yes(), v["at"].num()}; for (auto& q : save["log"].a) log.push_back(q);
-    if (save["worlds"]) for (auto& [n, w] : save["worlds"].o) worlds[n] = std::make_unique<World>(env, profiles, n, w); else if (save["map"]) worlds["START"] = std::make_unique<World>(env, profiles, "START", save);
+    // a START or CARNIVAL from before these were built by hand is kept as OLDSTART or OLDCARNIVAL
+    if (save["worlds"]) for (auto& [n, w] : save["worlds"].o) { const bool old = ours(n) && WW != OLD_W && !w["hand"].yes(); if (old && save["worlds"][("OLD"+n).c_str()]) continue; const std::string at = old ? "OLD"+n : n; worlds[at] = std::make_unique<World>(env, profiles, at, w); changed |= old; } else if (save["map"]) { const std::string at = WW != OLD_W ? "OLDSTART" : "START"; worlds[at] = std::make_unique<World>(env, profiles, at, save); changed = true; }
   }
   Hub(const Hub&) = delete;
   bool dirty() const { if (changed) return true; for (auto& w : worlds) if (w.second->dirty) return true; return false; }
   void saved() { changed = false; for (auto& w : worlds) w.second->dirty = false; }
-  J save() const { J p = J::obj(), w = J::obj(); for (auto& [t, v] : profiles) p.o.push_back({t, J::obj({{"inv",bagJ(v->inv)}, {"gems",v->gems}, {"seen",v->seen}, {"worn",wornJ(v->worn)}, {"lv",v->lv}, {"xp",v->xp}, {"made",v->made}, {"played",playedOf(t)}, {"name",v->name}, {"nick",v->nick}, {"mod",v->mod}, {"mute",v->mute}})}); for (auto& [n, v] : worlds) if (v->touched) w.o.push_back({n, v->save()}); J d = J::obj(); for (auto& [t, v] : paid) d.o.push_back({t, v}); J all = J::obj(), sp = J::arr(); if (ownShop) { for (auto& q : shop) sp.push(dealJ(q)); } J r = J::obj(); for (auto& [t, v] : orders) r.o.push_back({t, J::obj({{"who",v.token}, {"gems",v.gems}, {"cents",v.cents}, {"done",v.done}, {"at",v.at}})}); all = J::obj({{"profiles",p}, {"worlds",w}, {"paid",d}, {"orders",r}, {"log",[&] { J l = J::arr(); for (auto& q : log) l.push(q); return l; }()}}); if (ownShop) { all.set("shop", sp); all.set("shopVer", shopVer); } J ac = J::obj(); for (auto& [n, a] : accounts) { J o = J::obj(); for (auto& [h, t] : a.open) o.o.push_back({h, t}); ac.o.push_back({n, J::obj({{"name",a.name}, {"token",a.token}, {"salt",a.salt}, {"hash",a.hash}, {"open",o}})}); } if (!accounts.empty()) all.set("accounts", ac); return all; }
+  J save() const { J p = J::obj(), w = J::obj(); for (auto& [t, v] : profiles) p.o.push_back({t, J::obj({{"inv",bagJ(v->inv)}, {"gems",v->gems}, {"seen",v->seen}, {"worn",wornJ(v->worn)}, {"lv",v->lv}, {"xp",v->xp}, {"made",v->made}, {"played",playedOf(t)}, {"name",v->name}, {"nick",v->nick}, {"mod",v->mod}, {"mute",v->mute}, {"quest",J::list({v->quest.stage, v->quest.need, v->quest.have, v->quest.item, v->quest.done})}})}); for (auto& [n, v] : worlds) if (v->touched) w.o.push_back({n, v->save()}); J d = J::obj(); for (auto& [t, v] : paid) d.o.push_back({t, v}); J all = J::obj(), sp = J::arr(); if (ownShop) { for (auto& q : shop) sp.push(dealJ(q)); } J r = J::obj(); for (auto& [t, v] : orders) r.o.push_back({t, J::obj({{"who",v.token}, {"gems",v.gems}, {"cents",v.cents}, {"done",v.done}, {"at",v.at}})}); all = J::obj({{"profiles",p}, {"worlds",w}, {"paid",d}, {"orders",r}, {"log",[&] { J l = J::arr(); for (auto& q : log) l.push(q); return l; }()}}); if (ownShop) { all.set("shop", sp); all.set("shopVer", shopVer); } J ac = J::obj(); for (auto& [n, a] : accounts) { J o = J::obj(); for (auto& [h, t] : a.open) o.o.push_back({h, t}); ac.o.push_back({n, J::obj({{"name",a.name}, {"token",a.token}, {"salt",a.salt}, {"hash",a.hash}, {"open",o}})}); } if (!accounts.empty()) all.set("accounts", ac); return all; }
   // the name the ad network knows a player by; the token itself must never leave the game
   static std::string adId(const std::string& token) { return sha::hex(sha::raw("ad:"+token)).substr(0, 32); }
   bool reward(const std::string& id, const std::string& tx) {
@@ -741,7 +850,7 @@ class Hub {
   static std::string dealOf(const J& q, Deal& d) {
     static const std::set<std::string> CATS = {"farm","block","pack","lock","hair","wear","one","pet","fun"}; auto whole = [&](const char* k, int lo, int hi, int& out) { const J& v = q[k]; if (!v.isInt() || v.i() < lo || v.i() > hi) return false; out = v.i(); return true; };
     if (q.t != J::Obj || q["title"].t != J::Str || q["info"].t != J::Str) return "Geçersiz istek"; d.title = World::clean(q["title"].s, 30); d.info = World::clean(q["info"].s, 200); d.cat = q["cat"].s; if (!CATS.count(d.cat)) return "Raf geçersiz"; if (!whole("price", 1, 2000000000, d.price)) return "Fiyat 1 ile 2 milyar gem arasında olmalı"; if (!whole("seeds", 0, MAX, d.seeds)) return "Rastgele tohum 0 ile 200 arasında olmalı";
-    if (q["items"].t != J::Arr || q["items"].a.size() > 8) return "Bir pakette en fazla 8 çeşit eşya olabilir"; d.items.clear(); for (auto& v : q["items"].a) { if (v.a.size() != 2 || !v.a[0].isInt() || !isItem(v.a[0].i())) return "Eşya geçersiz"; if (!v.a[1].isInt() || v.a[1].i() < 1 || v.a[1].i() > MAX) return "Eşya adedi 1 ile 200 arasında olmalı"; for (auto& o : d.items) if (o.first == v.a[0].i()) return "Aynı eşya iki kez eklenmiş"; d.items.push_back({v.a[0].i(), v.a[1].i()}); }
+    if (q["items"].t != J::Arr || q["items"].a.size() > 10) return "Bir pakette en fazla 10 çeşit eşya olabilir"; d.items.clear(); for (auto& v : q["items"].a) { if (v.a.size() != 2 || !v.a[0].isInt() || !isItem(v.a[0].i())) return "Eşya geçersiz"; if (!v.a[1].isInt() || v.a[1].i() < 1 || v.a[1].i() > MAX) return "Eşya adedi 1 ile 200 arasında olmalı"; for (auto& o : d.items) if (o.first == v.a[0].i()) return "Aynı eşya iki kez eklenmiş"; d.items.push_back({v.a[0].i(), v.a[1].i()}); }
     if (d.items.empty() && !d.seeds) return "En az bir eşya veya rastgele tohum ekle"; if (!whole("rareItem", 0, 2000000000, d.rareItem) || (d.rareItem && !isItem(d.rareItem))) return "Şans eşyası geçersiz"; d.rareChance = 0; if (d.rareItem) { const J& c = q["rareChance"]; if (c.t != J::Num || !(c.num() > 0 && c.num() <= 1)) return "Şans %0 ile %100 arasında olmalı"; d.rareChance = c.num(); for (auto& o : d.items) if (o.first == d.rareItem) return "Şans eşyası zaten pakette var"; }
     d.gold = q["gold"].yes(); d.star = q["star"].yes(); d.on = q["on"].yes(); return ""; }
   J adminShop() const { J l = J::arr(); for (auto& d : shop) { J o = dealJ(d); o.set("name", d.name()); o.set("about", d.about()); l.push(o); } return J::obj({{"shop",l}, {"own",ownShop}}); }
@@ -789,7 +898,7 @@ class Hub {
       out(id); auto& w = worlds[n]; if (!w) w = std::make_unique<World>(env, profiles, n); c.world = w.get(); return w->join(id, c.token, c.flag, c.name, door, c.hidden); }
   void out(int id) { auto it = conns.find(id); if (it == conns.end() || !it->second.world) return; World* w = it->second.world; it->second.world = nullptr; w->leave(id); changed |= w->dirty; if (w->players.empty() && !w->touched) worlds.erase(w->name); }
   void lobby(int id) { std::vector<World*> l; for (auto& w : worlds) if (w.second->seenCount() || w.first == "START") l.push_back(w.second.get()); std::stable_sort(l.begin(), l.end(), [](World* a, World* b) { return a->seenCount() > b->seenCount(); });
-    const std::string me = conns.count(id) ? conns.at(id).token : ""; J a = J::arr(); bool start = false; for (auto* w : l) { if (a.a.size() >= 12) break; J e = J::obj({{"n",w->name}, {"c",w->seenCount()}}); if (w->ownerToken == me) e.set("m", true); if (!w->ownerToken.empty()) e.set("o", w->ownerName); a.push(e); start |= w->name == "START"; } if (!start) a.push(J::obj({{"n","START"}, {"c",0}})); int more = 0; for (auto& [n, w] : worlds) if (more < 8 && !me.empty() && w->ownerToken == me && std::find(l.begin(), l.end(), w.get()) == l.end()) { a.push(J::obj({{"n",n}, {"c",0}, {"o",w->ownerName}, {"m",true}})); more++; }
+    const std::string me = conns.count(id) ? conns.at(id).token : ""; J a = J::arr(); bool start = false; for (auto* w : l) { if (a.a.size() >= 12) break; J e = J::obj({{"n",w->name}, {"c",w->seenCount()}}); if (w->ownerToken == me) e.set("m", true); if (!w->ownerToken.empty()) e.set("o", w->ownerName); a.push(e); start |= w->name == "START"; } if (!start) a.push(J::obj({{"n","START"}, {"c",0}})); if (ours("CARNIVAL") && std::none_of(a.a.begin(), a.a.end(), [](const J& e) { return e["n"].s == "CARNIVAL"; })) a.push(J::obj({{"n","CARNIVAL"}, {"c",0}})); int more = 0; for (auto& [n, w] : worlds) if (more < 8 && !me.empty() && w->ownerToken == me && std::find(l.begin(), l.end(), w.get()) == l.end()) { a.push(J::obj({{"n",n}, {"c",0}, {"o",w->ownerName}, {"m",true}})); more++; }
     env.send(id, J::obj({{"t","lobby"}, {"l",a}})); }
 };
 }

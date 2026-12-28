@@ -5,6 +5,7 @@
 #include <SDL.h>
 #include <algorithm>
 #include <map>
+#include <set>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -13,11 +14,11 @@ using R = SDL_Rect;
 inline bool in(const R& r, int x, int y) { return x >= r.x && y >= r.y && x < r.x+r.w && y < r.y+r.h; }
 
 struct Gfx {
-  SDL_Renderer* r = nullptr; SDL_Texture* atlas = nullptr; std::unordered_map<std::string, R> spr; int P = 2;       // P = screen pixels per HUD pixel
+  SDL_Renderer* r = nullptr; SDL_Texture* atlas = nullptr; std::unordered_map<std::string, R> spr; std::set<std::string> misty; int P = 2;       // P = screen pixels per HUD pixel
   bool load(const std::string& dir) {
-    SDL_Surface* s = SDL_LoadBMP((dir+"atlas.bmp").c_str()); if (!s) return false; atlas = SDL_CreateTextureFromSurface(r, s); SDL_FreeSurface(s); if (!atlas) return false; SDL_SetTextureBlendMode(atlas, SDL_BLENDMODE_BLEND);
+    SDL_Surface* s = SDL_LoadBMP((dir+"atlas.bmp").c_str()); if (!s) return false; atlas = SDL_CreateTextureFromSurface(r, s); SDL_Surface* k = SDL_ConvertSurfaceFormat(s, SDL_PIXELFORMAT_RGBA32, 0); SDL_FreeSurface(s); if (!atlas || !k) return false; SDL_SetTextureBlendMode(atlas, SDL_BLENDMODE_BLEND);
     SDL_RWops* f = SDL_RWFromFile((dir+"atlas.txt").c_str(), "rb"); if (!f) return false; std::string t(size_t(SDL_RWsize(f)), 0); SDL_RWread(f, t.data(), 1, t.size()); SDL_RWclose(f);
-    for (size_t i = 0; i < t.size();) { size_t e = t.find('\n', i); if (e == std::string::npos) break; char n[64]; R q; if (sscanf(t.substr(i, e-i).c_str(), "%63s %d %d %d %d", n, &q.x, &q.y, &q.w, &q.h) == 5) spr[n] = q; i = e+1; } return !spr.empty(); }
+    for (size_t i = 0; i < t.size();) { size_t e = t.find('\n', i); if (e == std::string::npos) break; char n[64]; R q; if (sscanf(t.substr(i, e-i).c_str(), "%63s %d %d %d %d", n, &q.x, &q.y, &q.w, &q.h) == 5) { spr[n] = q; if (n[0] == 't' && n[1] == '_') { int c = 0; const Uint32* px = static_cast<const Uint32*>(k->pixels); for (int y = 0; y < q.h; y++) for (int x = 0; x < q.w; x++) { Uint8 r, g, b, a; SDL_GetRGBA(px[(q.y+y)*k->pitch/4+q.x+x], k->format, &r, &g, &b, &a); c += a > 12 && a < 235; } if (c > 40) misty.insert(n); } } i = e+1; } SDL_FreeSurface(k); return !spr.empty(); }
   const R& get(const std::string& n) const { static const R none{0,0,0,0}; auto i = spr.find(n); return i == spr.end() ? none : i->second; }
   void col(unsigned c, int a = 255) { SDL_SetRenderDrawColor(r, c>>16&255, c>>8&255, c&255, a); }
   void fill(int x, int y, int w, int h, unsigned c, int a = 255) { col(c, a); R q{x,y,w,h}; SDL_RenderFillRect(r, &q); }
@@ -25,8 +26,11 @@ struct Gfx {
   void draw(const std::string& n, int x, int y, int k) { const R& s = get(n); draw(s, x, y, s.w*k, s.h*k); }
   void flip(const R& s, int x, int y) { R d{x,y,s.w,s.h}; SDL_RenderCopyEx(r, atlas, &s, &d, 0, nullptr, SDL_FLIP_HORIZONTAL); }
   void alpha(int a) { SDL_SetTextureAlphaMod(atlas, a); } void tint(int v) { SDL_SetTextureColorMod(atlas, v, v, v); }
-  // 12x12 skins with 4 px borders
-  void panel(const char* skin, const R& d) { const R s = get(std::string("skin_")+skin); int b = 4*P, X[] = {d.x, d.x+b, d.x+d.w-b, d.x+d.w}, Y[] = {d.y, d.y+b, d.y+d.h-b, d.y+d.h}; for (int j = 0; j < 3; j++) for (int i = 0; i < 3; i++) draw(R{s.x+i*4, s.y+j*4, 4, 4}, X[i], Y[j], X[i+1]-X[i], Y[j+1]-Y[j]); }
+  void ink(const R& s, int x, int y, int w, int h, int a = 255) { if (!s.w) return; SDL_SetTextureColorMod(atlas, 0, 0, 0); SDL_SetTextureAlphaMod(atlas, a); draw(s, x, y, w, h); SDL_SetTextureAlphaMod(atlas, 255); SDL_SetTextureColorMod(atlas, 255, 255, 255); }
+  // skins are 40x40: 4 px borders around a 32x32 texture that repeats, so pixels never stretch
+  void panel(const char* skin, const R& d) { const R s = get(std::string("skin_")+skin); if (!s.w || d.w <= 0 || d.h <= 0) return; const int bx = std::min(4, d.w/(2*P)), by = std::min(4, d.h/(2*P)); 
+    auto run = [&](int len, int b, auto f) { f(0, b, 0, b*P); for (int o = b*P; o < len-b*P;) { const int left = len-b*P-o, n = std::min(32, (left+P-1)/P), z = std::min(left, n*P); f(4, n, o, z); o += z; } f(40-b, b, len-b*P, b*P); };
+    run(d.h, by, [&](int sy, int sh, int y, int h) { run(d.w, bx, [&](int sx, int sw, int x, int w) { draw(R{s.x+sx, s.y+sy, sw, sh}, d.x+x, d.y+y, w, h); }); }); }
 
   // ---- text: f = screen pixels per font pixel ----
   int small() const { return std::max(1, int(P*.75+.5)); }
@@ -35,16 +39,18 @@ struct Gfx {
   static int width(const std::string& s, int f) { int w = 0; for (size_t i = 0; i < s.size();) w += adv(::next(s, i), f); return w; }
   struct Line { SDL_Texture* t; int w, h; unsigned long used; }; std::map<std::string, Line> lines; unsigned long frame = 0;
   // y = top of the capitals, which are 7 f tall; line < 0 means no outline
-  void text(const std::string& s, int x, int y, int f, unsigned c = 0xffffff, int line = 0x10161c, int a = 255) {
+  void text(const std::string& s, int x, int y, int f, unsigned c = 0xffffff, int line = 0x181226, int a = 255) {
     if (s.empty() || a <= 0) return; std::string key = std::to_string(f)+","+std::to_string(c)+","+std::to_string(line)+","+s; auto it = lines.find(key);
-    if (it == lines.end()) { const int o = f, w = width(s, f)+2*o, h = 12*f+2*o; SDL_Surface* q = SDL_CreateRGBSurfaceWithFormat(0, w, h, 32, SDL_PIXELFORMAT_RGBA32); if (!q) return;
-      for (int pass = line < 0 ? 1 : 0; pass < 2; pass++) { int g = pass ? 0 : o, X = o; Uint32 v = pass ? SDL_MapRGB(q->format, c>>16&255, c>>8&255, c&255) : SDL_MapRGB(q->format, line>>16&255, line>>8&255, line&255);
-        for (size_t i = 0; i < s.size();) { unsigned cp = ::next(s, i); const Glyph* gl = glyph(cp); auto box = [&](int bx, int by, int bw, int bh) { R d{X+bx-g, o+by-g, bw+2*g, bh+2*g}; SDL_FillRect(q, &d, v); };
+    if (it == lines.end()) { const int o = f, w = width(s, f)+2*o, h = 13*f+2*o; SDL_Surface* q = SDL_CreateRGBSurfaceWithFormat(0, w, h, 32, SDL_PIXELFORMAT_RGBA32); if (!q) return;
+      auto shade = [&](int m) { return SDL_MapRGB(q->format, (c>>16&255)*m/100, (c>>8&255)*m/100, (c&255)*m/100); }; const bool lit = line >= 0 && ((c>>16&255)*3+(c>>8&255)*6+(c&255)) > 1100;
+      for (int pass = line < 0 ? 1 : 0; pass < 2; pass++) { int X = o; const Uint32 dark = line < 0 ? 0 : SDL_MapRGB(q->format, line>>16&255, line>>8&255, line&255);
+        for (size_t i = 0; i < s.size();) { unsigned cp = ::next(s, i); const Glyph* gl = glyph(cp);
+          auto box = [&](int bx, int by, int bw, int bh) { if (pass) { R d{X+bx, o+by, bw, bh}; SDL_FillRect(q, &d, lit && by >= 7*f ? shade(80) : shade(100)); } else { R m{X+bx-o, o+by, bw+2*o, bh+f}, n{X+bx, o+by-o, bw, bh+2*o+f}; SDL_FillRect(q, &m, dark); SDL_FillRect(q, &n, dark); } };
           if (gl) for (int j = 0; j < 12; j++) for (int k = 0; k < 8; k++) { if (gl->rows[j]>>k&1) box(k*f, j*f, f+(f+1)/2, f); } else if (cp != ' ' && cp != 0xA0) { box(0, 3*f, 5*f, f); box(0, 9*f, 5*f, f); box(0, 3*f, f, 7*f); box(4*f, 3*f, f, 7*f); }
           X += adv(cp, f); } }
       SDL_Texture* t = SDL_CreateTextureFromSurface(r, q); SDL_FreeSurface(q); if (!t) return; SDL_SetTextureBlendMode(t, SDL_BLENDMODE_BLEND); it = lines.emplace(key, Line{t, w, h, 0}).first; }
     Line& l = it->second; l.used = frame; SDL_SetTextureAlphaMod(l.t, a); R d{x-f, y-4*f, l.w, l.h}; SDL_RenderCopy(r, l.t, nullptr, &d); }
-  void center(const std::string& s, int x, int y, int f, unsigned c = 0xffffff, int line = 0x10161c, int a = 255) { text(s, x-(width(s, f)-f)/2, y, f, c, line, a); }
+  void center(const std::string& s, int x, int y, int f, unsigned c = 0xffffff, int line = 0x181226, int a = 255) { text(s, x-(width(s, f)-f)/2, y, f, c, line, a); }
   // forget text nobody has drawn for a while
   void sweep() { if (++frame%120) return; for (auto i = lines.begin(); i != lines.end();) if (frame-i->second.used > 240) { SDL_DestroyTexture(i->second.t); i = lines.erase(i); } else ++i; }
   static std::vector<std::string> wrap(const std::string& s, int max, int f) {

@@ -13,16 +13,19 @@ def ridge(w, n, lo, hi, rough, seed):      # jagged skyline by midpoint displace
     g = np.random.default_rng(seed); p = g.uniform(lo, hi, n); p[::2] = g.uniform(lo+(hi-lo)*.6, hi, len(p[::2])); p[1::2] = g.uniform(lo, lo+(hi-lo)*.35, len(p[1::2])); amp = rough
     while len(p) < w: m = (p+np.roll(p, -1))/2+g.uniform(-amp, amp, len(p)); q = np.empty(len(p)*2); q[::2] = p; q[1::2] = m; p = q; amp *= .55
     return p[np.linspace(0, len(p), w, endpoint=False).astype(int)]
-def mountains(w, h, top, light, mid, dark, haze, snow=None, line=0):
-    im = np.zeros((h, w, 4), np.uint8); slope = np.roll(top, -3)-np.roll(top, 3); y0 = h-top; X = np.arange(w)
-    face = np.zeros((h, w)); drift = np.zeros(w)
-    for y in range(h):
-        d = y-y0; on = d >= 0; # light falls from the upper left; ridges run down the faces
-        u = np.sin((X+d*.55)*2*np.pi*round(w/37)/w)+.7*np.sin((X-d*.8)*2*np.pi*round(w/23)/w+1.3)+np.clip(slope, -4, 4)*np.exp(-np.clip(d, 0, 99)/26)*.75
-        c = np.where((u > .55)[:, None], rgb(light), np.where((u < -.6)[:, None], rgb(dark), rgb(mid))).astype(float)
-        if snow: lim = line+5*np.sin(X*2*np.pi*round(w/11)/w)+3*np.sin(X*2*np.pi*round(w/5)/w+2); s = (h-y) > lim; c = np.where(s[:, None], np.where((u > -.2)[:, None], rgb(snow[0]), rgb(snow[1])), c)
-        t = np.clip((y/h-.35)*1.3, 0, .8); t = round(t*8)/8; c = c*(1-t)+np.array(rgb(haze))*t; c[:, 3] = 255; im[y][on] = c[on]
-    return Image.fromarray(im)
+def rim(px, col, below=True):      # a dark line along the edge of a picture, softer the farther away it is
+    on = px[:, :, 3] > 0; q = np.roll(on, 1, 1)|np.roll(on, -1, 1); u = np.zeros_like(on); u[:-1] = on[1:]; d = np.zeros_like(on); d[1:] = on[:-1]; e = (q|u|(d if below else False))&~on; px[e] = rgb(col); return px
+def mountains(w, h, peaks, pal, haze, line, seed, snow=None):       # rocky faces: the left one in the sun, the right one in shade, broken into facets like the stone blocks
+    g = np.random.default_rng(seed); Y, X = np.mgrid[0:h, 0:w]; px = np.zeros((h, w, 4), np.uint8); jag = waves(w, [(31, 1.6, .3), (53, 1.2, 2), (97, 1, 1)])
+    cx = g.uniform(0, w, w*h//210); cy = g.uniform(-10, h+10, len(cx)); val = g.uniform(-1, 1, len(cx)); best = np.full((h, w), 1e9); cell = np.zeros((h, w))
+    for x, y, v in zip(cx, cy, val): d = np.abs((X-x+w/2)%w-w/2+(Y-y)*.35)*1.25+np.abs(Y-y)*.6; m = d < best; best[m] = d[m]; cell[m] = v
+    for c, top, half in sorted(peaks, key=lambda q: q[1]):
+        dx = (X-c+w/2)%w-w/2; y0 = h-top*(1-np.abs(dx)/half)+jag[None]*np.clip(np.abs(dx)/9, 0, 1.6); on = (Y >= y0)&(np.abs(dx) < half); depth = Y-(h-top)
+        crest = 5*np.sin(depth/9+c)+3*np.sin(depth/4.3+c*2)+depth*.10; lit = np.where(dx < crest, .55, -.55)+cell*.62; k = np.digitize(lit, [-.75, -.2, .45, 1.0]); col = np.array([rgb(q) for q in pal], float)[k]
+        if snow: cap = depth < top*.36+cell*9+6*np.sin(X*.55)*(np.abs(dx) > 3); col = np.where(cap[..., None], np.array([rgb(q) for q in snow], float)[np.digitize(lit, [-.35, .3])], col)
+        t = np.round(np.clip((Y/h-.45)*1.5, 0, .75)*8)/8; col = col*(1-t[..., None])+np.array(rgb(haze))*t[..., None]; col[..., 3] = 255
+        e = on&((Y < y0+1.2)|(np.abs(dx) > half-1.2)); col[e] = rgb(line); px[on] = col[on].astype(np.uint8)
+    return Image.fromarray(px)
 def leafy(w, h, base, bumps, pal, trunk, seed, low):       # rows of round tree crowns with lit tops
     g = np.random.default_rng(seed); im = Image.new('RGBA', (w, h)); px = np.zeros((h, w, 4), np.uint8); Y, X = np.mgrid[0:h, 0:w]
     for row in range(4):
@@ -45,19 +48,47 @@ def hills(w, h, top, pal, seed):
             if y+j < h: px[y+j, x] = rgb('#6c4a2c')
     px[d < 0] = np.where((px[d < 0] == np.array(rgb(pal[2]))).all(-1, keepdims=True) | (px[d < 0] == np.array(rgb(pal[3]))).all(-1, keepdims=True) | (px[d < 0] == np.array(rgb(pal[0]))).all(-1, keepdims=True), 0, px[d < 0]); return Image.fromarray(px)
 def cloud(w, h, seed):
-    g = np.random.default_rng(seed); Y, X = np.mgrid[0:h, 0:w]; on = np.zeros((h, w), bool); hi = np.zeros((h, w), bool); n = 7
-    for i in range(n): u = (i+.5)/n; r = h*(.22+.3*np.sin(np.pi*u)*g.uniform(.75, 1.1)); cx = w*(.1+.8*u); cy = h*.78-r*.75; on |= np.hypot(X-cx, Y-cy) < r; hi |= np.hypot(X-cx+r*.12, Y-cy+r*.2) < r*.86
-    on |= (np.abs(X-w/2) < w*.42) & (np.abs(Y-h*.72) < h*.1); on &= Y < h*.82; px = np.zeros((h, w, 4), np.uint8); px[on] = rgb('#cfe6f8'); px[on & hi & (Y < h*.62)] = rgb('#ffffff'); px[on & (Y > h*.72)] = rgb('#a8cdec'); return Image.fromarray(px)
+    g = np.random.default_rng(seed); Y, X = np.mgrid[0:h, 0:w]; on = np.zeros((h, w), bool); px = np.zeros((h, w, 4), np.uint8); n = max(4, w//15); base = h-4
+    puffs = [(w*(.13+.74*(i+.5)/n), h*(.17+.17*np.sin(np.pi*(i+.5)/n))*g.uniform(.85, 1.12)) for i in range(n)]
+    for lift in (0, 1):
+        for cx, r in puffs:
+            cy = base-r*(.75 if not lift else 1.35)*(1 if not lift else np.sin(np.pi*cx/w)**.7+.1); cy = max(cy, r+2); m = (np.hypot(X-cx, Y-cy) < r)&(Y < base); l = (-(X-cx)*.45-(Y-cy))/r; k = np.digitize(l, [-.55, -.05]); px[m] = np.array([rgb(q) for q in ('#b4d4f0', '#dceefc', '#ffffff')], np.uint8)[k[m]]; on |= m
+    foot = on&(Y >= base-3); px[foot] = rgb('#94bce4'); return Image.fromarray(rim(px, '#5c8cc8'))
+def isle(w, h, seed):       # a small floating island: grass, earth, a tree
+    g = np.random.default_rng(seed); Y, X = np.mgrid[0:h, 0:w]; px = np.zeros((h, w, 4), np.uint8); c = w/2; t = int(h*.42); u = np.abs(X-c)/(w*.44); low = t+(h-t-3)*(1-u**1.4)+2.5*np.sin(X*.9+seed)+1.5*np.sin(X*.37)
+    m = (Y >= t)&(Y < low)&(u < 1); lit = (c-X)/w+np.sin(X*.8+Y*.5)*.18-np.sin(Y*.7)*.14; px[m] = np.array([rgb(q) for q in ('#7c5c7c', '#a07888', '#c49c94')], np.uint8)[np.digitize(lit, [-.14, .2])][m]
+    gr = (Y >= t-2)&(Y < t+3+1.6*np.sin(X*1.7))&(u < 1.03); px[gr] = rgb('#6cc070'); px[gr&(Y < t)] = rgb('#b0ec8c')
+    x = int(c-w*.12); px[t-7:t-2, x-1:x+1] = rgb('#8c6470')
+    for dx, dy, r in ((-4, -10, 5), (4, -10, 5), (0, -14, 5.4)): d = np.hypot(X-x-dx, Y-t-dy); m = d < r; l = (-(X-x-dx)*.5-(Y-t-dy))/r; px[m] = np.array([rgb(q) for q in ('#4c9c74', '#6cbc78', '#a4e08c')], np.uint8)[np.digitize(l, [-.3, .4])][m]
+    return Image.fromarray(rim(px, '#4c6ca0'))
 def sun(n=112):
     Y, X = np.mgrid[0:n, 0:n]-(n-1)/2; d = np.hypot(X, Y); a = np.arctan2(Y, X); px = np.zeros((n, n, 4), np.uint8)
     for r, al in ((55, 26), (47, 34), (39, 48)): px[d < r] = (255, 244, 190, al)
-    ray = (np.cos(a*12) > .35) & (d < np.where(np.cos(a*6) > 0, 38, 33)) & (d > 25); px[ray] = rgb('#ffe680'); px[d < 24] = rgb('#f8a81c'); px[d < 22.6] = rgb('#ffd23c'); px[(d < 22.6) & (np.hypot(X+4, Y+4) < 18.5)] = rgb('#ffe668'); px[np.hypot(X+8, Y+8) < 7] = rgb('#fff8c8'); return Image.fromarray(px)
+    ray = lambda o: (np.cos(a*10) > .42-o*.2)&(d < np.where(np.cos(a*5) > 0, 40, 34)+o)&(d > 27-o); px[ray(1.2)] = rgb('#d87818'); px[ray(0)] = rgb('#ffdc58'); px[d < 25] = rgb('#c86414')
+    for r, o, c in ((23.4, 0, '#ffb428'), (21.5, 1.4, '#ffd23c'), (17, 3.4, '#ffe668')): px[(d < 23.4)&(np.hypot(X+o, Y+o) < r)] = rgb(c)
+    px[np.hypot(X+9, Y+9) < 5.4] = rgb('#fffbd8'); return Image.fromarray(px)
 
 W = 1024
-far = mountains(W, 190, np.clip(ridge(W, 12, 70, 184, 15, 3), 30, 186), '#a9c6ea', '#8fb0dc', '#7898cc', '#cfe8f8', ('#ffffff', '#cfe0f6'), 122)
-near = mountains(W, 140, np.clip(ridge(W, 16, 44, 132, 11, 12), 20, 136), '#7fc0a8', '#62a89c', '#4c8c8c', '#b4e0d4')
-hill = hills(W, 120, 74+waves(W, [(2, 13, .4), (3, 9, 2.1), (7, 4, 1), (13, 1.5, 0)]), ['#c8f078', '#94d858', '#74c44c', '#62b048'], 5)
-wood = leafy(W, 170, 100+waves(W, [(3, 9, 1), (5, 6, 2.6), (11, 3, 0)]), 26, ['#1f6c40', '#2c8848', '#48a850', '#7ccc58'], '#5c4028', 9, '#1c6440')
+far = mountains(W, 190, [(70, 150, 120), (190, 118, 96), (300, 172, 140), (440, 126, 108), (560, 183, 150), (700, 134, 110), (820, 164, 132), (950, 120, 104)], ['#6880bc', '#7c98d0', '#98b4e4', '#b4ccf0', '#cce0f8'], '#cfe8f8', '#5470ac', 3, ('#a8c4ec', '#dcecfc', '#ffffff'))
+near = mountains(W, 140, [(20, 96, 92), (130, 128, 104), (245, 90, 88), (350, 112, 96), (470, 134, 110), (590, 94, 90), (700, 122, 100), (810, 88, 88), (910, 130, 106)], ['#386c80', '#48847e', '#60a088', '#80bc90', '#a4d49c'], '#b4e0d0', '#2c586c', 12)
+Y, X = np.mgrid[0:120, 0:W]; top = 74+waves(W, [(2, 13, .4), (3, 9, 2.1), (7, 4, 1), (13, 1.5, 0)]); d = Y-(120-top); g = np.random.default_rng(5); px = np.zeros((120, W, 4), np.uint8)
+clump = np.sin(X*2*np.pi*23/W+d*.16)+np.sin(X*2*np.pi*9/W-d*.21+1)+.6*np.sin(X*2*np.pi*41/W+d*.4); px[...] = np.array([rgb(q) for q in ('#3c9454', '#50ac50', '#68c050')], np.uint8)[np.digitize(clump, [-1, .9])]; px[(d >= 0)&(d < 7+2.4*np.sin(X*2*np.pi*120/W)+1.6*np.sin(X*2*np.pi*71/W))] = rgb('#84d44c'); px[(d >= 0)&(d < 3+1.2*np.sin(X*2*np.pi*150/W))] = rgb('#b8f060')
+for _ in range(80):
+    x, y = int(g.integers(0, W)), int(g.integers(20, 118))
+    if y > 126-top[x]: px[y, x] = px[y, (x+1)%W] = rgb('#a0e070' if _%3 else '#fff4b0')
+px[d < 0] = 0
+pines = sorted([(int(120-top[x]+g.integers(1, 30)), int(x), int(g.integers(13, 24))) for x in g.integers(0, W, 54)])
+for y, x, s in pines:       # layered pines, lit from the left
+    layer = np.zeros_like(px)
+    for j in range(s):
+        r = j%6*.62+j/s*3.6
+        for i in range(-int(r), int(r)+1):
+            if 0 <= y-s+j < 120: layer[y-s+j, (x+i)%W] = rgb('#54b45c' if i < -r*.2 else '#38945c' if i < r*.45 else '#286c50')
+    for j in range(3):
+        if y+j < 120: layer[y+j, x] = layer[y+j, (x+1)%W] = rgb('#7c5038')
+    rim(layer, '#1c5048'); m = layer[:, :, 3] > 0; px[m] = layer[m]
+hill = Image.fromarray(rim(px, '#1c6048', False))
+wood = leafy(W, 170, 100+waves(W, [(3, 9, 1), (5, 6, 2.6), (11, 3, 0)]), 26, ['#184c40', '#247048', '#40984c', '#78c854'], '#5c4028', 9, '#143c38'); wood = Image.fromarray(rim(np.array(wood), '#0c2c30', False))
 
 # ---------- the bonked planet ----------
 def px_text(im, dx, dy, rows, pal):
@@ -142,7 +173,7 @@ big = icon.resize((1024, 1024), 0); mask = Image.new('L', (2048, 2048)); ImageDr
 # ---------- save ----------
 raw = open(A+'atlas.bmp', 'rb').read(); off = struct.unpack('<I', raw[10:14])[0]
 def bmp(im, path): data = im.transpose(Image.FLIP_TOP_BOTTOM).tobytes('raw', 'BGRA'); open(path, 'wb').write(raw[:2]+struct.pack('<IHHI', off+len(data), 0, 0, off)+raw[14:18]+struct.pack('<ii', *im.size)+raw[26:34]+struct.pack('<I', len(data))+raw[38:off]+data)
-bmp(big.resize((256, 256), Image.LANCZOS), A+'icon.bmp'); L = [('sky_far', far), ('sky_near', near), ('sky_hill', hill), ('sky_wood', wood), ('logo', logo), ('sky_sun', sun()), ('sky_cloud0', cloud(118, 46, 1)), ('sky_cloud1', cloud(84, 34, 5)), ('sky_cloud2', cloud(56, 22, 8))]
+bmp(big.resize((256, 256), Image.LANCZOS), A+'icon.bmp'); L = [('sky_far', far), ('sky_near', near), ('sky_hill', hill), ('sky_wood', wood), ('logo', logo), ('sky_sun', sun()), ('sky_cloud0', cloud(118, 46, 1)), ('sky_cloud1', cloud(84, 34, 5)), ('sky_cloud2', cloud(56, 24, 8)), ('sky_isle0', isle(84, 66, 2)), ('sky_isle1', isle(58, 50, 5))]
 sheet = Image.new('RGBA', (W, 1024)); x = y = row = 0; T = []
 for name, im in L:
     if x+im.width > W: x = 0; y += row; row = 0
